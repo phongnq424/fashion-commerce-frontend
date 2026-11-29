@@ -14,7 +14,7 @@ import './ProductShopInfo.css';
  *              [Chat] [Xem shop]   |  Điểm TB     4.8 ★    |  Đang giảm giá   12
  * Chỉ hiện số liệu Backend có thể cung cấp (xem getPublicShopStats trong services/publicShopService.js).
  * Nút "Chat": mở khung chat với shop này, kèm sản phẩm đang xem (chưa đăng nhập -> mở popup đăng nhập).
- * Chưa có: logo shop, ngày tham gia, tỉ lệ / thời gian phản hồi, người theo dõi -> cần BE bổ sung API.
+ * Public shop contract đã cung cấp logo, ngày tham gia và thống kê; tỉ lệ phản hồi/người theo dõi chưa có.
  * - shop: { id, name, productCount } lấy kèm khi tải sản phẩm (productService.getProductById)
  */
 function ProductShopInfo({ shop, product }) {
@@ -53,7 +53,7 @@ function ProductShopInfo({ shop, product }) {
     <section className="pd-shop" aria-label={t('market.shop.cardLabel')}>
       <div className="pd-shop__profile">
         <Link to={`/shop/${shop.id}`} className="pd-shop__avatar" aria-hidden="true" tabIndex={-1}>
-          {initial}
+          {stats?.logoUrl ? <img src={stats.logoUrl} alt="" /> : initial}
         </Link>
         <div className="pd-shop__identity">
           <p className="pd-shop__name">{shop.name}</p>

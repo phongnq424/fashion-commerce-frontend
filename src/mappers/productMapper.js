@@ -126,6 +126,7 @@ export function mapProductSummaryResponse(product) {
     variantCount: product.variantCount,
     availableQuantity: product.availableQuantity,
     inStock: product.availableQuantity > 0,
+    soldCount: product.soldCount ?? 0,
     publishedAt: product.publishedAt,
     isNew: isRecentlyPublished(product.publishedAt),
   };
@@ -151,6 +152,8 @@ export function mapProductDetailResponse(product, { categoryRouteId = null } = {
     id: product.id,
     slug: product.slug,
     shopId: product.shopId,
+    shopName: product.shopName ?? null,
+    shopSlug: product.shopSlug ?? null,
     categoryId: product.categoryId,
     brandId: product.brandId ?? null,
     category: categoryRouteId,
@@ -166,6 +169,7 @@ export function mapProductDetailResponse(product, { categoryRouteId = null } = {
     originalPrice: priceVariant?.compareAtPriceMinor ?? null,
     availableQuantity: variants.reduce((total, variant) => total + variant.availableQuantity, 0),
     inStock: variants.some((variant) => variant.availableQuantity > 0),
+    soldCount: product.soldCount ?? 0,
     variants,
 
     sizes: sizeOption?.values?.map((value) => value.label) ?? [],

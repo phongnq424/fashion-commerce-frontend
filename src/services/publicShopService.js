@@ -1,15 +1,11 @@
-import { apiClient } from './apiClient';
-import { getAllPublicProducts } from './catalogService';
+import { ApiError, apiClient } from './apiClient';
+import { getAllPublicProducts, getPublicProducts } from './catalogService';
 
 // =====================================================================
 // THÔNG TIN SHOP CHO KHÁCH MUA (trang "Xem shop", thẻ shop ở trang sản phẩm, mục shop trên trang chủ)
 //
-// Backend CHƯA có API công khai cho shop:
-//   - GET /shops/{shopId} cần là thành viên shop (quyền shop.profile.read) -> khách thường bị 403
-//   - GET /products không lọc được theo shopId
-// => Tạm thời FE suy ra từ danh sách sản phẩm công khai GET /products (mỗi sản phẩm đã có
-//    shopId, shopName, shopSlug). Chỉ có: tên shop, số sản phẩm, sản phẩm của shop.
-//    Logo, mô tả, đánh giá shop... cần BE bổ sung API (vd GET /shops/{slug}/public, GET /products?shopId=).
+// GET /shops/{shopId-or-slug}/public trả hồ sơ + thống kê công khai.
+// GET /products?shopId= trả đúng catalog của shop; không còn quét toàn sàn cho trang gian hàng.
 // =====================================================================
 
 function groupShops(products) {
@@ -38,44 +34,50 @@ export async function getPublicShops() {
   return shops.sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name, 'vi'));
 }
 
-// 1 shop theo id. null = shop không có sản phẩm công khai (chưa bán, bị khoá, đã đóng...)
-export async function getPublicShop(shopId) {
-  const shops = groupShops(await getAllPublicProducts());
-  return shops.find((shop) => shop.id === shopId) ?? null;
+// 1 shop theo id hoặc slug. null = shop không tồn tại, bị khoá hoặc đã đóng.
+export async function getPublicShop(shopIdOrSlug) {
+  const shop = await getPublicShopProfile(shopIdOrSlug);
+  if (!shop) return null;
+  const products = await getPublicProducts({ shopId: shop.id });
+  return {
+    ...shop,
+    saleCount: shop.saleProductCount ?? 0,
+    images: [shop.logoUrl, shop.bannerUrl, ...products.map((product) => product.image)].filter(Boolean).slice(0, 3),
+    products,
+  };
+}
+
+async function getPublicShopProfile(shopIdOrSlug) {
+  try {
+    return await apiClient.get(`/shops/${encodeURIComponent(shopIdOrSlug)}/public`, { auth: false });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 // Số liệu hiển thị ở khối thông tin shop (trang chi tiết sản phẩm):
 //   productCount  số sản phẩm đang bán
 //   saleCount     số sản phẩm đang giảm giá
-//   reviewCount / averageRating  cộng dồn từ GET /products/{id}/reviews?limit=1 (summary) của từng sản phẩm
-// Backend chưa có API thống kê shop -> tính tạm trên trình duyệt (tối đa MAX_REVIEW_PRODUCTS sản phẩm), có cache.
-// Ngày tham gia, tỉ lệ phản hồi, người theo dõi: Backend chưa có dữ liệu công khai -> không hiển thị.
-const MAX_REVIEW_PRODUCTS = 40;
+// Các số liệu này lấy trực tiếp từ public shop contract và cache theo shop trong phiên hiện tại.
 const statsCache = new Map();
 
 export function getPublicShopStats(shopId) {
   if (!statsCache.has(shopId)) {
     const request = (async () => {
-      const shop = await getPublicShop(shopId);
+      const shop = await getPublicShopProfile(shopId);
       if (!shop) return null;
-      const summaries = await Promise.all(
-        shop.products.slice(0, MAX_REVIEW_PRODUCTS).map((product) =>
-          apiClient
-            .get(`/products/${encodeURIComponent(product.id)}/reviews?limit=1`, { auth: false })
-            .then((page) => page?.summary ?? null)
-            .catch(() => null),
-        ),
-      );
-      const reviewCount = summaries.reduce((sum, item) => sum + (item?.count ?? 0), 0);
-      const ratingSum = summaries.reduce((sum, item) => sum + (item?.averageRating ?? 0) * (item?.count ?? 0), 0);
       return {
         id: shop.id,
         name: shop.name,
         slug: shop.slug,
         productCount: shop.productCount,
-        saleCount: shop.products.filter((p) => p.originalPrice > p.price).length,
-        reviewCount,
-        averageRating: reviewCount ? Math.round((ratingSum / reviewCount) * 10) / 10 : 0,
+        saleCount: shop.saleProductCount ?? shop.saleCount ?? 0,
+        soldCount: shop.soldCount ?? 0,
+        reviewCount: shop.reviewCount ?? 0,
+        averageRating: shop.averageRating ?? 0,
+        joinedAt: shop.joinedAt ?? null,
+        logoUrl: shop.logoUrl ?? null,
       };
     })().catch((error) => {
       statsCache.delete(shopId);

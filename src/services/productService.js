@@ -5,15 +5,14 @@ import {
 } from '../mappers/categoryMapper';
 import { mapProductDetailResponse, mapProductSummaryPage } from '../mappers/productMapper';
 import { ApiError, apiClient } from './apiClient';
-import { getAllPublicProducts } from './catalogService';
-import { getPublicShop } from './publicShopService';
+import { getAllPublicProducts, getPublicProducts } from './catalogService';
 
 // =====================================================================
 // SẢN PHẨM CÔNG KHAI (mọi shop trên sàn) — API thật
 //   GET /products?q=&categoryId=&minPriceMinor=&maxPriceMinor=&inStock=&sort=NEWEST|PRICE_ASC|PRICE_DESC|NAME_ASC&cursor=&limit<=100
 //   GET /products/{productId}
 //   GET /catalog/categories
-// Backend CHƯA có: số lượng đã bán, gợi ý, lọc "đang giảm giá" -> frontend tự suy ra từ danh sách sản phẩm.
+// Backend đã có soldCount và lọc onSale. Gợi ý vẫn được frontend xếp từ catalog công khai.
 // =====================================================================
 
 const DEFAULT_NEW_ARRIVALS_LIMIT = 8;
@@ -44,7 +43,7 @@ export async function getNewArrivals(limit = DEFAULT_NEW_ARRIVALS_LIMIT) {
 
 // Đang giảm giá = có giá gốc (compareAtPriceMinor) lớn hơn giá bán
 export async function getSaleProducts(limit = 50) {
-  const products = await getAllPublicProducts();
+  const products = await getPublicProducts({ onSale: true });
   return products
     .filter((product) => discountOf(product) > 0)
     .sort((a, b) => discountOf(b) - discountOf(a))
@@ -81,10 +80,7 @@ export async function getProductsByCategory(categoryRouteId) {
   return page.items;
 }
 
-// Chi tiết sản phẩm + điểm đánh giá + thông tin shop bán.
-// PublicProductResponse KHÔNG có tên shop và điểm đánh giá -> lấy thêm:
-//   - điểm / số đánh giá: GET /products/{id}/reviews?limit=1 (phần summary)
-//   - shop: suy ra từ GET /products (xem services/publicShopService.js)
+// Chi tiết sản phẩm + điểm đánh giá. PublicProductResponse đã kèm shopName/shopSlug/soldCount.
 export async function getProductById(productId) {
   if (!UUID_PATTERN.test(String(productId))) return null;
   const id = encodeURIComponent(productId);
@@ -95,14 +91,14 @@ export async function getProductById(productId) {
       apiClient.get(`/products/${id}/reviews?limit=1`, { auth: false }).catch(() => null),
     ]);
     const category = categories.find((item) => item.id === product.categoryId);
-    const shop = await getPublicShop(product.shopId).catch(() => null);
+    const mapped = mapProductDetailResponse(product, { categoryRouteId: getCategoryRouteId(category) });
     return {
-      ...mapProductDetailResponse(product, { categoryRouteId: getCategoryRouteId(category) }),
+      ...mapped,
       rating: reviews?.summary?.averageRating ?? 0,
       reviewCount: reviews?.summary?.count ?? 0,
-      shopName: shop?.name ?? null,
-      shopSlug: shop?.slug ?? null,
-      shop: shop ? { id: shop.id, name: shop.name, slug: shop.slug, productCount: shop.productCount } : null,
+      shop: mapped.shopName
+        ? { id: mapped.shopId, name: mapped.shopName, slug: mapped.shopSlug }
+        : null,
     };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;

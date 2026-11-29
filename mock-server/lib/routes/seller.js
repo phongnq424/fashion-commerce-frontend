@@ -283,7 +283,10 @@ export const sellerRoutes = [
   ['GET', '/shops/mine', (ctx) => {
     const me = requireUser(ctx);
     const mine = ctx.db.shops.filter((s) => s.members.some((m) => m.userId === me.id && m.status === 'ACTIVE') && s.status !== 'CLOSED');
-    return slice(mine.map(shopSummary), ctx.query);
+    return slice(mine.map((shop) => {
+      const member = shop.members.find((item) => item.userId === me.id && item.status === 'ACTIVE');
+      return { ...shopSummary(shop), myRoles: clone(member?.roles ?? []), myPermissions: member?.roles?.includes('SHOP_OWNER') ? ['*'] : [] };
+    }), ctx.query);
   }],
   ['GET', '/shops/{shopId}', (ctx) => shopResponse(requireShop(ctx, ctx.params.shopId).shop)],
   ['PATCH', '/shops/{shopId}', (ctx) => {

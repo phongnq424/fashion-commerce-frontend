@@ -18,7 +18,7 @@ const SORTS = {
 
 /**
  * Trang gian hàng: /shop/:shopId — mọi sản phẩm đang bán của 1 shop, lọc theo danh mục, sắp xếp.
- * Dữ liệu: services/publicShopService.js (suy ra từ GET /products vì Backend chưa có API shop công khai).
+ * Dữ liệu: GET /shops/{id-or-slug}/public + GET /products?shopId=.
  * Shop bị khoá / đóng -> Backend không trả sản phẩm -> hiện "Không tìm thấy".
  */
 function ShopScreen({ onAddToCart }) {

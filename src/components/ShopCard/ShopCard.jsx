@@ -6,9 +6,8 @@ import './ShopCard.css';
 /**
  * Thẻ thông tin shop ở đầu trang gian hàng (/shop/:shopId):
  *   [chữ cái đầu] Tên shop · N sản phẩm      [Xem shop]
- * - shop: { id, name, productCount } (services/publicShopService.js)
+ * - shop: hồ sơ công khai + thống kê từ services/publicShopService.js
  * - showLink: false -> ẩn nút "Xem shop" (dùng ở chính trang shop)
- * Logo / mô tả / đánh giá shop chưa có vì Backend chưa có API shop công khai.
  */
 function ShopCard({ shop, showLink = true, as: Tag = 'section' }) {
   const { t } = useLanguage();
@@ -18,7 +17,7 @@ function ShopCard({ shop, showLink = true, as: Tag = 'section' }) {
   return (
     <Tag className="shop-strip" aria-label={t('market.shop.cardLabel')}>
       <span className="shop-strip__avatar" aria-hidden="true">
-        {initial}
+        {shop.logoUrl ? <img src={shop.logoUrl} alt="" /> : initial}
       </span>
       <div className="shop-strip__meta">
         <p className="shop-strip__name">{shop.name}</p>

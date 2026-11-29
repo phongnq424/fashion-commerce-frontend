@@ -129,6 +129,12 @@ export const adminRoutes = [
     pushNotification(ctx.db, s.ownerUserId, `SHOP_${ctx.body.action}`, 'Trạng thái shop thay đổi', `${s.name}: ${reason}`, { shopId: s.id });
     return shopResponse(s);
   }],
+  ['GET', '/admin/finance/shops/{shopId}/settings', (ctx) => {
+    requireAdmin(ctx, ADMIN);
+    const s = ctx.db.shops.find((x) => x.id === ctx.params.shopId);
+    if (!s) notFound('SHOP_NOT_FOUND');
+    return { shopId: s.id, ...clone(s.finance.settings) };
+  }],
   ['PUT', '/admin/finance/shops/{shopId}/settings', (ctx) => {
     requireAdmin(ctx, ADMIN);
     const s = ctx.db.shops.find((x) => x.id === ctx.params.shopId);

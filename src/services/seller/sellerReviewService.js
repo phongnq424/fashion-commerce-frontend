@@ -4,32 +4,37 @@ import { getAllShopProducts } from './sellerProductService';
 
 // =====================================================================
 // ĐÁNH GIÁ SẢN PHẨM CỦA SHOP — API thật
-// Backend CHƯA có API "mọi đánh giá của shop" -> gộp đánh giá công khai của từng sản phẩm đang bán:
-//   GET /products/{productId}/reviews?limit=100&offset=0   -> ProductReviewsResponse (Public)
+// GET /shops/{shopId}/reviews?rating=&limit=&offset= trả đánh giá toàn shop.
 // Trả lời:
 //   PUT /shops/{shopId}/reviews/{reviewId}/reply           { reply } -> ReviewResponse (gửi lại = sửa)
 // =====================================================================
 
 export async function getShopReviews(shopId) {
-  const products = (await getAllShopProducts(shopId)).items.filter((p) => p.publishedAt || p.status === 'ACTIVE');
-  const pages = await Promise.all(
-    products.map((product) =>
-      apiClient
-        .get(`/products/${enc(product.id)}/reviews?limit=100&offset=0`, { auth: false })
-        .then((page) =>
-          (page?.items ?? []).map((review) => ({
-            ...review,
-            productName: product.name,
-            productImageUrl: product.primaryImageUrl ?? null,
-          })),
-        )
-        .catch(() => []),
-    ),
-  );
-  const items = pages.flat().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  const count = items.length;
-  const averageRating = count ? Math.round((items.reduce((sum, r) => sum + r.rating, 0) / count) * 10) / 10 : 0;
-  return { summary: { count, averageRating }, items, limit: count, offset: 0, hasMore: false };
+  const [products, firstPage] = await Promise.all([
+    getAllShopProducts(shopId),
+    apiClient.get(`/shops/${enc(shopId)}/reviews?limit=100&offset=0`, { auth: false }),
+  ]);
+  const items = [...(firstPage?.items ?? [])];
+  let page = firstPage;
+  while (page?.hasMore) {
+    page = await apiClient.get(`/shops/${enc(shopId)}/reviews?limit=100&offset=${items.length}`, { auth: false });
+    items.push(...(page?.items ?? []));
+  }
+  const productById = new Map((products?.items ?? []).map((product) => [product.id, product]));
+  return {
+    ...firstPage,
+    items: items.map((review) => {
+      const product = productById.get(review.productId);
+      return {
+        ...review,
+        productName: product?.name ?? review.productId,
+        productImageUrl: product?.primaryImageUrl ?? null,
+      };
+    }),
+    limit: items.length,
+    offset: 0,
+    hasMore: false,
+  };
 }
 
 export function replyReview(shopId, reviewId, reply) {

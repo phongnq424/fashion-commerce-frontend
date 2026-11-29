@@ -242,7 +242,7 @@ const marketEn = {
         feePercent: 'Platform fee (%)',
         minPayout: 'Minimum payout (VND)',
         feeSaved: 'Fee settings saved',
-        feeVersionConflict: 'This shop’s fee settings were changed elsewhere. The Backend has no API for admins to read the current settings yet.',
+        feeVersionConflict: 'This shop’s fee settings were changed elsewhere. Close and reopen this dialog to load the latest version.',
       },
       cases: {
         title: 'Reported products',

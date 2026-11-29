@@ -14,7 +14,7 @@ import { getCategories } from './productService';
 const PAGE_LIMIT = 100; // Backend cho tối đa 100 / lần
 const MAX_PAGES = 3; // tối đa 300 sản phẩm Backend
 
-async function getApiProducts() {
+export async function getPublicProducts(params = {}) {
   const categories = await getCategories();
   const byId = new Map(categories.map((category) => [category.id, category]));
 
@@ -22,6 +22,9 @@ async function getApiProducts() {
   let cursor = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const query = new URLSearchParams({ sort: 'NEWEST', limit: String(PAGE_LIMIT) });
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') query.set(key, String(value));
+    });
     if (cursor) query.set('cursor', cursor);
     const result = mapProductSummaryPage(await apiClient.get(`/products?${query}`, { auth: false }));
     items.push(...result.items);
@@ -44,7 +47,7 @@ async function getApiProducts() {
 let cached = null;
 export function getAllPublicProducts() {
   if (!cached || Date.now() - cached.at > 60_000) {
-    const request = getApiProducts().catch((error) => {
+    const request = getPublicProducts().catch((error) => {
       cached = null;
       throw error;
     });

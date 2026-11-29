@@ -234,13 +234,18 @@ function FlashSaleCard({ product, ended }) {
   const { id, name, price, originalPrice, image, colors = [], inStock, isNew, shopName } = product;
   const discount = getDiscountPercent(price, originalPrice);
   const soldOut = inStock === false;
-  // Backend chưa trả số lượng đã bán -> thanh tiến độ tính theo TỒN KHO còn lại (availableQuantity):
-  // còn càng ít thì thanh càng đầy; còn <= FLASH_SALE.almostGoneStock thì báo "Sắp cháy hàng".
   const left = Math.max(0, product.availableQuantity ?? 0);
-  const percent = soldOut ? 100 : Math.round(100 * (1 - Math.min(left, FLASH_SALE.fullStock) / FLASH_SALE.fullStock));
+  const sold = Math.max(0, product.soldCount ?? 0);
+  const percent = soldOut
+    ? 100
+    : sold > 0
+      ? Math.round((sold / (sold + left)) * 100)
+      : Math.round(100 * (1 - Math.min(left, FLASH_SALE.fullStock) / FLASH_SALE.fullStock));
   const almostGone = !soldOut && left <= FLASH_SALE.almostGoneStock;
 
-  let progressLabel = t('market.flashSale.left', { count: left.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US') });
+  let progressLabel = sold
+    ? t('home.flashSale.sold', { count: sold.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US') })
+    : t('home.flashSale.justOpened');
   if (almostGone) progressLabel = t('home.flashSale.almostGone');
   if (soldOut) progressLabel = t('product.soldOut');
   if (ended) progressLabel = t('home.flashSale.ended');

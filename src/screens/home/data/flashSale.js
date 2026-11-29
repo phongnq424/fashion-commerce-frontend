@@ -21,7 +21,6 @@ export const FLASH_SALE = {
   hideWhenEnded: false, // true -> hết giờ thì ẩn khối, false -> vẫn hiện với nhãn "đã kết thúc"
 
   limit: 10, // tối đa bao nhiêu sản phẩm
-  // Backend chưa có số lượng đã bán -> thanh tiến độ tính theo tồn kho còn lại (availableQuantity)
   fullStock: 50, // còn từ 50 sản phẩm trở lên -> thanh gần như trống
   almostGoneStock: 10, // còn <= 10 sản phẩm -> "Sắp cháy hàng"
   // nút "Xem thêm sản phẩm" -> trang Danh mục sản phẩm (Trang chủ › Danh mục sản phẩm)

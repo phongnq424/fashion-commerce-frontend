@@ -146,12 +146,12 @@ vite.config.js       cấu hình web mua sắm   |   vite.admin.config.js  cấu
 
 | Chức năng | API / ghi chú |
 |---|---|
-| Trang chủ | Banner → **Flash Sale** (hàng đang giảm giá của mọi shop, đồng hồ đếm ngược, thanh tiến độ theo tồn kho, giờ chạy cấu hình ở `screens/home/data/flashSale.js`) → danh mục → hàng mới → đang giảm giá → banner khuyến mãi → gợi ý. Dữ liệu: `GET /products` |
-| Danh mục, tìm kiếm, lọc | `GET /products` (giá, ưu đãi, **lọc theo shop bán**), `GET /catalog/categories` |
+| Trang chủ | Banner → **Flash Sale** (hàng đang giảm giá của mọi shop, đồng hồ đếm ngược, tiến độ theo `soldCount`, giờ chạy cấu hình ở `screens/home/data/flashSale.js`) → danh mục → hàng mới → đang giảm giá → banner khuyến mãi → gợi ý. Dữ liệu: `GET /products?onSale=true` |
+| Danh mục, tìm kiếm, lọc | `GET /products` (giá, ưu đãi, **lọc theo `shopId`**), `GET /catalog/categories` |
 | Thẻ sản phẩm | Ghi tên shop bán (`shopName`) |
 | Chi tiết sản phẩm | `GET /products/{id}`; điểm sao + số đánh giá từ `GET /products/{id}/reviews` (summary). Mô tả / chất liệu / bảo quản lấy từ sản phẩm; chính sách là chính sách chung của sàn |
-| Khối thông tin shop (trước "Đánh giá sản phẩm") | Tên shop, nút **Chat** và **Xem shop**, số đánh giá, số sản phẩm, điểm đánh giá, số sản phẩm đang giảm giá |
-| Trang shop `/shop/:shopId` | Sản phẩm của shop, lọc danh mục, sắp xếp |
+| Khối thông tin shop (trước "Đánh giá sản phẩm") | `GET /shops/{id-or-slug}/public`: hồ sơ shop, số đánh giá, số sản phẩm, điểm đánh giá, số đang giảm giá và số đã bán |
+| Trang shop `/shop/:shopId` | `GET /shops/{id-or-slug}/public` + `GET /products?shopId=`; lọc danh mục, sắp xếp |
 | Chat với shop | Nút chat góc phải dưới (nút ↑ lên đầu trang ở góc trái). Khung 2 cột: trái = thông tin shop + danh sách shop đã chat, phải = nội dung chat. Cần đăng nhập. **BE chưa có API chat** → tin nhắn lưu trên trình duyệt, shop trả lời tự động |
 | Giỏ hàng | `GET/POST/PATCH/DELETE /cart...`, **nhóm theo shop** (đúng `CartResponse.shops[]`), chọn cả shop. Giỏ tạm khi chưa đăng nhập, đăng nhập thì chuyển lên server |
 | Thanh toán | Chọn địa chỉ → `POST /checkout/preview` (server tính tiền theo từng shop) → `GET /checkout/{snapshotId}/payment-methods` → `POST /orders` (header `Idempotency-Key`). Voucher theo shop: `GET /vouchers/available`. Bắt buộc đăng nhập |
@@ -166,7 +166,7 @@ vite.config.js       cấu hình web mua sắm   |   vite.admin.config.js  cấu
 ### Kênh người bán `/seller`
 
 - Đăng ký bán hàng 6 bước (`/seller/onboarding/*`); kết quả duyệt do admin sàn đưa ra.
-- Các shop của tôi (`/shops/mine`), đổi shop, lời mời nhân viên, chuyển quyền sở hữu.
+- Các shop của tôi (`/shops/mine`, dùng trực tiếp `myRoles`/`myPermissions`), đổi shop, lời mời nhân viên, chuyển quyền sở hữu.
 - Sản phẩm, biến thể, ảnh, tồn kho; đơn hàng (xác nhận → đóng gói → giao → cập nhật vận đơn); COD; trả hàng; trả lời đánh giá.
 - Mã giảm giá (`/shops/{id}/vouchers`), Tài chính: số dư, phí sàn, rút tiền, lịch sử (`/shops/{id}/finance/*`),
   Báo cáo + xuất CSV (`/shops/{id}/reports/*`).
@@ -193,20 +193,12 @@ API nào tài khoản không có quyền (403) thì màn hình hiện "Bạn kh�
 
 ## Chỗ Backend còn thiếu (nên báo nhóm BE)
 
-1. **Không có API shop công khai**: `GET /shops/{id}` đòi quyền thành viên shop, `GET /products` không lọc được theo `shopId`,
-   `PublicProductResponse` (chi tiết) không có `shopName`. FE tạm suy ra trang shop / tên shop / số liệu shop từ `GET /products`
-   (tối đa 300 sản phẩm). Đề nghị thêm `GET /shops/{slug}/public` (tên, logo, mô tả, ngày tham gia) và `GET /products?shopId=`.
-2. `GET /shops/mine` không trả **vai trò của tôi trong shop**. FE tự suy ra: là `ownerUserId` thì là chủ shop; không thì đọc
-   `/shops/{id}/members` (cần quyền `shop.staff.read`); không đọc được thì coi là "Nhân viên" và hiện đủ menu.
-3. Không có API **"mọi đánh giá của shop"**. FE gộp `GET /products/{id}/reviews` của từng sản phẩm.
-4. Không có **số lượng đã bán**, gợi ý sản phẩm, lọc "đang giảm giá", chương trình flash sale. FE tự suy ra từ danh sách sản phẩm.
-5. Không có **API chat** khách ↔ shop, API nhận form liên hệ, API đăng ký nhận tin.
-6. Admin sửa phí sàn cần `expectedVersion` nhưng **không có API cho admin đọc cấu hình phí hiện tại**. FE dùng version đã lưu ở
-   trình duyệt (mặc định 0) và báo rõ khi bị lệch.
-7. `ShopOrderSummaryResponse` không có người nhận / ảnh sản phẩm, nên bảng đơn của shop hiện số sản phẩm; xem chi tiết để thấy người nhận.
-8. Chưa có API đọc lại **hãng vận chuyển của shop** sau khi đăng ký. Khi giao hàng FE cho chọn danh sách hãng cố định.
-9. Không có danh sách tỉnh/phường (FE dùng dữ liệu tĩnh).
-10. BE không tự tạo **tài khoản admin đầu tiên**; cần gán `PLATFORM_ADMIN` trong database.
+1. Chưa có contract **gợi ý sản phẩm** và chương trình flash sale; FE đang xếp gợi ý và khung giờ sale từ catalog công khai. `soldCount` và bộ lọc `onSale` đã dùng API thật.
+2. Không có **API chat** khách ↔ shop, API nhận form liên hệ, API đăng ký nhận tin.
+3. `ShopOrderSummaryResponse` không có người nhận / ảnh sản phẩm, nên bảng đơn của shop hiện số sản phẩm; xem chi tiết để thấy người nhận.
+4. Chưa có API đọc lại **hãng vận chuyển của shop** sau khi đăng ký. Khi giao hàng FE cho chọn danh sách hãng cố định.
+5. Không có danh sách tỉnh/phường (FE dùng dữ liệu tĩnh).
+6. BE không tự tạo **tài khoản admin đầu tiên**; cần gán `PLATFORM_ADMIN` trong database.
 
 ---
 

@@ -1,5 +1,5 @@
 import { apiClient } from '../apiClient';
-import { currentUserId, enc, SHIPPING_PROVIDERS } from './constants';
+import { enc, SHIPPING_PROVIDERS } from './constants';
 
 // =====================================================================
 // SHOP CỦA TÔI — API thật
@@ -9,28 +9,11 @@ import { currentUserId, enc, SHIPPING_PROVIDERS } from './constants';
 //   DELETE /shops/{shopId}                -> 204 (chỉ chủ shop, đóng shop)
 //   GET    /shops/{shopId}/settings       -> SettingsResponse
 //   PUT    /shops/{shopId}/settings       UpdateSettingsRequest -> SettingsResponse
-// ShopSummaryResponse KHÔNG có vai trò của tôi -> frontend tự thêm myRoles:
-//   chủ shop (ownerUserId = tôi) -> ['SHOP_OWNER'];
-//   còn lại -> đọc GET /shops/{id}/members (cần quyền shop.staff.read), không đọc được -> ['SHOP_STAFF'].
+// /shops/mine trả sẵn myRoles + myPermissions theo quyền hiệu lực của thành viên hiện tại.
 // =====================================================================
 
-async function rolesInShop(shop, me) {
-  if (me && shop.ownerUserId === me) return ['SHOP_OWNER'];
-  try {
-    const page = await apiClient.get(`/shops/${enc(shop.id)}/members?limit=100&offset=0`);
-    const mine = (page?.items ?? []).find((member) => member.userId === me);
-    if (mine?.roles?.length) return mine.roles;
-  } catch {
-    /* không có quyền xem nhân viên -> nhân viên thường */
-  }
-  return ['SHOP_STAFF'];
-}
-
 export async function getMyShops({ limit = 50, offset = 0 } = {}) {
-  const page = await apiClient.get(`/shops/mine?limit=${limit}&offset=${offset}`);
-  const me = currentUserId();
-  const items = await Promise.all((page?.items ?? []).map(async (shop) => ({ ...shop, myRoles: await rolesInShop(shop, me) })));
-  return { ...page, items };
+  return apiClient.get(`/shops/mine?limit=${limit}&offset=${offset}`);
 }
 
 export function getShop(shopId) {

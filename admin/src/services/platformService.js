@@ -18,7 +18,7 @@ import { apiClient } from '@shared/services/apiClient';
 //   Rút tiền          GET  /admin/finance/payouts?status=
 //                     POST /admin/finance/payouts/{id}/approve|reject { expectedVersion, note }
 //                     POST /admin/finance/payouts/{id}/paid { expectedVersion, paymentReference, note? }
-//                     PUT  /admin/finance/shops/{shopId}/settings { platformFeeRateBp, minimumPayoutMinor, expectedVersion }
+//                     GET|PUT /admin/finance/shops/{shopId}/settings
 // =====================================================================
 
 export const ADMIN_ROLES = ['PLATFORM_ADMIN', 'PLATFORM_MODERATOR', 'PLATFORM_SUPPORT'];
@@ -49,6 +49,8 @@ export const getShops = ({ status = '', limit = PAGE, offset = 0 } = {}) => apiC
 export const getShop = (shopId) => apiClient.get(`/admin/shops/${enc(shopId)}`);
 export const moderateShop = (shopId, { action, reason }) =>
   apiClient.post(`/admin/shops/${enc(shopId)}/moderation`, { action, reason: reason.trim() });
+export const getShopFinanceSettings = (shopId) =>
+  apiClient.get(`/admin/finance/shops/${enc(shopId)}/settings`);
 export const updateShopFinanceSettings = (shopId, { platformFeeRateBp, minimumPayoutMinor, expectedVersion }) =>
   apiClient.put(`/admin/finance/shops/${enc(shopId)}/settings`, {
     platformFeeRateBp: Number(platformFeeRateBp),

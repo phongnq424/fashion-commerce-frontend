@@ -42,14 +42,18 @@ export function publicSummary(db, p) {
     variantCount: vs.length,
     availableQuantity: vs.reduce((s, v) => s + available(v), 0),
     publishedAt: p.publishedAt,
+    soldCount: p.soldCount ?? 0,
   };
 }
 
 // PublicProductResponse
-export function publicDetail(p) {
+export function publicDetail(db, p) {
+  const shop = db.shops.find((s) => s.id === p.shopId);
   return {
     id: p.id,
     shopId: p.shopId,
+    shopName: shop?.name ?? null,
+    shopSlug: shop?.slug ?? null,
     categoryId: p.categoryId,
     brandId: p.brandId,
     name: p.name,
@@ -71,6 +75,7 @@ export function publicDetail(p) {
       availableQuantity: available(v),
     })),
     images: clone(p.images),
+    soldCount: p.soldCount ?? 0,
   };
 }
 

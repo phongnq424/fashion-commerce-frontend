@@ -241,7 +241,7 @@ const marketVi = {
         feePercent: 'Phí sàn (%)',
         minPayout: 'Rút tối thiểu (đ)',
         feeSaved: 'Đã lưu cấu hình phí',
-        feeVersionConflict: 'Cấu hình phí của shop đã được đổi ở nơi khác. Backend chưa có API để trang quản trị đọc lại cấu hình hiện tại.',
+        feeVersionConflict: 'Cấu hình phí của shop đã được đổi ở nơi khác. Hãy đóng hộp thoại và mở lại để tải phiên bản mới nhất.',
       },
       cases: {
         title: 'Sản phẩm bị báo cáo',

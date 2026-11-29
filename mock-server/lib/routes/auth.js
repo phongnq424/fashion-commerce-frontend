@@ -183,14 +183,17 @@ export const authRoutes = [
   ['GET', '/products', ({ db, query }) => {
     const q = String(query.get('q') ?? '').trim().toLowerCase();
     const categoryId = query.get('categoryId');
+    const shopId = query.get('shopId');
     const min = query.get('minPriceMinor');
     const max = query.get('maxPriceMinor');
     let items = db.products.filter((p) => isPublic(db, p)).map((p) => publicSummary(db, p));
     if (q) items = items.filter((p) => p.name.toLowerCase().includes(q));
     if (categoryId) items = items.filter((p) => p.categoryId === categoryId);
+    if (shopId) items = items.filter((p) => p.shopId === shopId);
     if (min) items = items.filter((p) => p.minPriceMinor >= Number(min));
     if (max) items = items.filter((p) => p.minPriceMinor <= Number(max));
     if (query.get('inStock') === 'true') items = items.filter((p) => p.availableQuantity > 0);
+    if (query.get('onSale') === 'true') items = items.filter((p) => p.compareAtPriceMinor > p.minPriceMinor);
     const sort = query.get('sort') ?? 'NEWEST';
     const sorters = {
       NEWEST: (a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)),
@@ -208,7 +211,7 @@ export const authRoutes = [
   ['GET', '/products/{productId}', ({ db, params }) => {
     const p = db.products.find((x) => x.id === params.productId);
     if (!p || !isPublic(db, p)) notFound('PRODUCT_NOT_FOUND');
-    return publicDetail(p);
+    return publicDetail(db, p);
   }],
   ['POST', '/products/{productId}/reports', (ctx) => {
     const me = requireUser(ctx);
@@ -224,6 +227,46 @@ export const authRoutes = [
     const averageRating = count ? Math.round((list.reduce((s, r) => s + r.rating, 0) / count) * 10) / 10 : 0;
     const page = slice(list.map(reviewResponse), query);
     return { summary: { count, averageRating }, ...page };
+  }],
+
+  ['GET', '/shops/{shopId}/public', ({ db, params }) => {
+    const shop = db.shops.find((s) => (s.id === params.shopId || s.slug === params.shopId) && s.status === 'ACTIVE');
+    if (!shop) notFound('SHOP_NOT_FOUND');
+    const products = db.products.filter((p) => p.shopId === shop.id && isPublic(db, p));
+    const summaries = products.map((p) => publicSummary(db, p));
+    const reviews = db.reviews.filter((r) => r.shopId === shop.id && r.status === 'PUBLISHED');
+    const reviewCount = reviews.length;
+    return {
+      id: shop.id,
+      name: shop.name,
+      slug: shop.slug,
+      description: shop.description,
+      logoKey: shop.logoKey,
+      logoUrl: shop.logoUrl,
+      bannerKey: shop.bannerKey,
+      bannerUrl: shop.bannerUrl,
+      joinedAt: shop.activatedAt ?? shop.createdAt,
+      productCount: products.length,
+      saleProductCount: summaries.filter((p) => p.compareAtPriceMinor > p.minPriceMinor).length,
+      soldCount: products.reduce((sum, p) => sum + (p.soldCount ?? 0), 0),
+      reviewCount,
+      averageRating: reviewCount
+        ? Math.round((reviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount) * 10) / 10
+        : 0,
+    };
+  }],
+  ['GET', '/shops/{shopId}/reviews', ({ db, params, query }) => {
+    const shop = db.shops.find((s) => s.id === params.shopId && s.status === 'ACTIVE');
+    if (!shop) notFound('SHOP_NOT_FOUND');
+    const rating = query.get('rating');
+    let reviews = db.reviews.filter((r) => r.shopId === shop.id && r.status === 'PUBLISHED').sort(byNewest());
+    if (rating) reviews = reviews.filter((review) => review.rating === Number(rating));
+    const allShopReviews = db.reviews.filter((r) => r.shopId === shop.id && r.status === 'PUBLISHED');
+    const count = allShopReviews.length;
+    const averageRating = count
+      ? Math.round((allShopReviews.reduce((sum, review) => sum + review.rating, 0) / count) * 10) / 10
+      : 0;
+    return { shopId: shop.id, summary: { count, averageRating }, rating: rating ? Number(rating) : null, ...slice(reviews.map(reviewResponse), query) };
   }],
 
   // ----- Thông báo -----

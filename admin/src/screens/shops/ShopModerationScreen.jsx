@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Button from '@shared/components/common/Button';
 import Dialog from '@shared/components/common/Dialog';
@@ -6,7 +6,7 @@ import Icon from '@shared/components/common/Icon';
 import Input from '@shared/components/common/Input';
 import StatusBadge from '@shared/components/common/StatusBadge';
 import { useLanguage } from '@shared/hooks/useLanguage';
-import { getShop, getShops, moderateShop, SHOP_STATUSES, updateShopFinanceSettings } from '../../services/platformService';
+import { getShop, getShopFinanceSettings, getShops, moderateShop, SHOP_STATUSES, updateShopFinanceSettings } from '../../services/platformService';
 import { formatDateTime, statusTone } from '@shared/utils/status';
 import AdminPage from '../components/AdminPage';
 import { ListState, Pager, ReasonDialog, StatusTabs, useErrorText } from '../components/AdminParts';
@@ -15,22 +15,32 @@ import { useAdminList } from '../components/useAdminList';
 // Hành động hợp lệ theo trạng thái shop
 const ACTIONS_BY_STATUS = { ACTIVE: ['SUSPEND', 'CLOSE'], SUSPENDED: ['REACTIVATE', 'CLOSE'], DRAFT: ['CLOSE'] };
 
-// Backend chưa có API cho admin ĐỌC cấu hình phí của shop (chỉ có PUT cần expectedVersion).
-// -> nhớ version của lần sửa gần nhất trên trình duyệt; chưa sửa lần nào thì dùng 0.
-const versionKey = (shopId) => `fc-admin-fee-version:${shopId}`;
-const readVersion = (shopId) => {
-  try {
-    return Number(localStorage.getItem(versionKey(shopId)) ?? 0);
-  } catch {
-    return 0;
-  }
-};
-
 function FeeDialog({ shop, onClose, onNotify }) {
   const { t } = useLanguage();
   const errorText = useErrorText();
-  const [form, setForm] = useState({ percent: '5', minimumPayoutMinor: '100000' });
+  const [form, setForm] = useState({ percent: '', minimumPayoutMinor: '', version: null });
+  const [status, setStatus] = useState('loading');
   const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setStatus('loading');
+    try {
+      const settings = await getShopFinanceSettings(shop.id);
+      setForm({
+        percent: String(settings.platformFeeRateBp / 100),
+        minimumPayoutMinor: String(settings.minimumPayoutMinor),
+        version: settings.version,
+      });
+      setStatus('success');
+    } catch (error) {
+      console.error(error);
+      setStatus('error');
+    }
+  }, [shop.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const save = async () => {
     setBusy(true);
@@ -38,13 +48,9 @@ function FeeDialog({ shop, onClose, onNotify }) {
       const result = await updateShopFinanceSettings(shop.id, {
         platformFeeRateBp: Math.round(Number(form.percent) * 100),
         minimumPayoutMinor: Number(form.minimumPayoutMinor),
-        expectedVersion: readVersion(shop.id),
+        expectedVersion: form.version,
       });
-      try {
-        localStorage.setItem(versionKey(shop.id), String(result.version));
-      } catch {
-        /* bỏ qua */
-      }
+      setForm((current) => ({ ...current, version: result.version }));
       onNotify?.('success', t('market.admin.shops.feeSaved'));
       onClose();
     } catch (error) {
@@ -64,12 +70,23 @@ function FeeDialog({ shop, onClose, onNotify }) {
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button disabled={busy || !(Number(form.percent) >= 0 && Number(form.percent) <= 50) || !(Number(form.minimumPayoutMinor) > 0)} onClick={save}>{t('common.save')}</Button>
+          <Button disabled={status !== 'success' || busy || !(Number(form.percent) >= 0 && Number(form.percent) <= 50) || !(Number(form.minimumPayoutMinor) > 0)} onClick={save}>{t('common.save')}</Button>
         </>
       }
     >
-      <Input label={t('market.admin.shops.feePercent')} type="number" min="0" max="50" step="0.1" value={form.percent} onChange={(e) => setForm((f) => ({ ...f, percent: e.target.value }))} />
-      <Input label={t('market.admin.shops.minPayout')} type="number" min="1" value={form.minimumPayoutMinor} onChange={(e) => setForm((f) => ({ ...f, minimumPayoutMinor: e.target.value }))} />
+      {status === 'loading' && <div className="account-skeleton" />}
+      {status === 'error' && (
+        <div className="empty-state empty-state--error">
+          <p>{t('account.loadError')}</p>
+          <Button variant="secondary" size="sm" onClick={load}>{t('common.retry')}</Button>
+        </div>
+      )}
+      {status === 'success' && (
+        <>
+          <Input label={t('market.admin.shops.feePercent')} type="number" min="0" max="50" step="0.1" value={form.percent} onChange={(e) => setForm((f) => ({ ...f, percent: e.target.value }))} />
+          <Input label={t('market.admin.shops.minPayout')} type="number" min="1" value={form.minimumPayoutMinor} onChange={(e) => setForm((f) => ({ ...f, minimumPayoutMinor: e.target.value }))} />
+        </>
+      )}
     </Dialog>
   );
 }
