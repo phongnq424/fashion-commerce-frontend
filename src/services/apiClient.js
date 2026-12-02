@@ -14,6 +14,7 @@ export class ApiError extends Error {
             message = 'Đã xảy ra lỗi',
             path = null,
             timestamp = null,
+            fieldErrors = [],
         } = {},
         options = {},
     ) {
@@ -24,6 +25,7 @@ export class ApiError extends Error {
         this.code = code;
         this.path = path;
         this.timestamp = timestamp;
+        this.fieldErrors = Array.isArray(fieldErrors) ? fieldErrors : [];
     }
 }
 
@@ -48,6 +50,7 @@ function toApiError(response, data, fallbackPath) {
         message: errorData.message ?? `Request thất bại (${response.status})`,
         path: errorData.path ?? fallbackPath,
         timestamp: errorData.timestamp ?? null,
+        fieldErrors: errorData.fieldErrors,
     });
 }
 

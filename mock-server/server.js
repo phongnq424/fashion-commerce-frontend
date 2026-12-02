@@ -58,7 +58,7 @@ function readBody(req) {
   });
 }
 
-const apiError = (status, code, message, path) => ({ timestamp: new Date().toISOString(), status, code, message, path });
+const apiError = (status, code, message, path, fieldErrors = []) => ({ timestamp: new Date().toISOString(), status, code, message, path, fieldErrors });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -89,7 +89,7 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     const status = error?.status ?? 500;
     if (status >= 500) console.error('[mock] Lỗi', req.method, url.pathname, error);
-    return send(res, status, apiError(status, error?.code ?? 'INTERNAL_ERROR', error?.message ?? 'Lỗi BE giả', url.pathname));
+    return send(res, status, apiError(status, error?.code ?? 'INTERNAL_ERROR', error?.message ?? 'Lỗi BE giả', url.pathname, error?.fieldErrors));
   }
 });
 

@@ -42,6 +42,24 @@ const allows = (roles, perm) =>
     (SHOP_PERMS[role] ?? []).some((p) => p === '*' || p === perm || perm.startsWith(`${p}.`) || p === perm.split('.')[0]),
   );
 
+// Expose the same effective permission codes as GET /shops/mine on the real backend.
+export function effectiveShopPermissions(roles) {
+  const groups = {
+    'shop.profile.read': 'profile.read', 'shop.profile.update': 'profile', 'shop.settings.manage': 'settings',
+    'shop.product.read': 'catalog', 'shop.product.create': 'catalog', 'shop.product.update': 'catalog',
+    'shop.product.publish': 'catalog', 'shop.sku.manage': 'catalog',
+    'shop.inventory.read': 'inventory.read', 'shop.inventory.adjust': 'inventory.adjust',
+    'shop.orders.read': 'orders.read', 'shop.orders.process': 'orders', 'shop.shipping.update': 'orders',
+    'shop.voucher.manage': 'voucher', 'shop.returns.respond': 'returns', 'shop.reviews.reply': 'reviews',
+    'shop.sales.read': 'sales', 'shop.payout.request': 'sales', 'shop.refunds.manage': 'sales',
+    'shop.staff.read': 'staff.read', 'shop.staff.invite': 'staff.invite', 'shop.staff.roles.manage': 'staff.roles',
+    'shop.staff.remove': 'staff.remove',
+  };
+  const codes = Object.entries(groups).filter(([, group]) => allows(roles, group)).map(([code]) => code);
+  if (roles.some((role) => ['SHOP_OWNER', 'SHOP_MANAGER', 'SHOP_ORDERS', 'SHOP_FINANCE'].includes(role))) codes.push('shop.cod.manage');
+  return codes;
+}
+
 /** perm ví dụ: 'catalog', 'orders.read', 'sales', 'staff.read', 'owner' */
 export function requireShop(ctx, shopId, perm = 'profile.read') {
   const me = requireUser(ctx);
@@ -49,7 +67,8 @@ export function requireShop(ctx, shopId, perm = 'profile.read') {
   if (!shop) notFound('SHOP_NOT_FOUND');
   const member = shop.members.find((m) => m.userId === me.id && m.status === 'ACTIVE');
   if (!member) forbidden();
-  if (perm === 'owner' ? shop.ownerUserId !== me.id : !allows(member.roles, perm)) forbidden();
+  const readableInventory = perm === 'catalog.read' && allows(member.roles, 'inventory.read');
+  if (perm === 'owner' ? shop.ownerUserId !== me.id : !(allows(member.roles, perm) || readableInventory)) forbidden();
   if (shop.status !== 'ACTIVE' && !['profile.read', 'owner'].includes(perm)) fail(409, 'SHOP_NOT_ACTIVE', 'Shop is not active');
   return { me, shop, member };
 }

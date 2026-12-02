@@ -28,10 +28,14 @@ export async function requestRegistrationOtp(email) {
   return apiClient.post('/auth/register/otp', { email }, { auth: false });
 }
 
-export async function register({ email, phone, password, name, otp }) {
+export async function verifyRegistrationEmail({ email, code }) {
+  return apiClient.post('/auth/register/verify', { email, otp: code }, { auth: false });
+}
+
+export async function register({ registrationToken, phone, password, name }) {
   const user = await apiClient.post(
     '/auth/register',
-    { email, phone, password, displayName: name, otp },
+    { registrationToken, phone, password, displayName: name },
     { auth: false },
   );
   return normalizeUser(user);

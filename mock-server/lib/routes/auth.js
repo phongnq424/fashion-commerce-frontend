@@ -1,8 +1,10 @@
 // Xác thực, tài khoản, danh mục, sản phẩm công khai, thông báo
 import { DEMO_OTP } from '../seed.js';
+import { randomBytes } from 'node:crypto';
 import { makeTokens, requireUser } from '../guard.js';
 import { isPublic, publicDetail, publicSummary } from '../logic.js';
 import { bad, byNewest, conflict, daysAgo, fail, notFound, now, slice, uuid } from '../util.js';
+import { validateEmail, validateNewPassword, validateRegistration } from '../../../src/components/AuthModal/validation.js';
 
 const normalizePhone = (p) => String(p ?? '').replace(/[\s.]/g, '').replace(/^\+?84/, '0');
 
@@ -21,8 +23,49 @@ function findByIdentifier(db, identifier) {
   return db.users.find((u) => u.email.toLowerCase() === value || (u.phone && normalizePhone(u.phone) === normalizePhone(value)));
 }
 
-const STRONG = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,72}$/;
 const otpChallenge = () => ({ expiresIn: 300, resendAfter: 60 });
+// Demo-only transient state: never persist verification challenges or proofs in db.json.
+const registrationChallenges = new Map();
+const registrationProofs = new Map();
+const PROOF_TTL_MS = 10 * 60 * 1000;
+
+function purgeVerificationState() {
+  for (const entries of [registrationChallenges, registrationProofs]) {
+    for (const [key, value] of entries) if (value.expiresAt <= Date.now()) entries.delete(key);
+  }
+}
+
+const validationRules = {
+  'auth.errors.nameRequired': ['NotBlank', 'Full name is required'],
+  'auth.errors.nameTooLong': ['Size', 'Full name must not exceed 120 characters'],
+  'auth.errors.emailRequired': ['NotBlank', 'Email is required'],
+  'auth.errors.emailInvalid': ['Email', 'Enter a valid email address'],
+  'auth.errors.emailTooLong': ['Size', 'Email must not exceed 320 characters'],
+  'auth.errors.phoneRequired': ['NotBlank', 'Phone is required'],
+  'auth.errors.phoneInvalid': ['Pattern', 'Enter a valid Vietnamese mobile number'],
+  'auth.errors.passwordRequired': ['StrongPassword', 'Password is required'],
+  'auth.errors.passwordWeak': ['StrongPassword', 'Password requires at least 12 characters, a letter and a digit'],
+  'auth.errors.passwordTooLong': ['StrongPassword', 'Password must not exceed 72 UTF-8 bytes'],
+};
+
+function rejectInvalidFields(errors) {
+  const fieldErrors = Object.entries(errors).filter(([, key]) => key).map(([field, key]) => {
+    const [code, message] = validationRules[key];
+    return { field: field === 'name' ? 'displayName' : field, code, message };
+  });
+  if (fieldErrors.length) {
+    throw Object.assign(new Error(`Validation failed for: ${fieldErrors.map((error) => error.field).join(', ')}`), {
+      status: 400, code: 'REQUEST_INVALID', fieldErrors,
+    });
+  }
+}
+
+function validateRegistrationBody(body = {}) {
+  const text = (value) => typeof value === 'string' ? value : '';
+  rejectInvalidFields(validateRegistration({
+    name: text(body.displayName), email: 'verified@example.com', phone: text(body.phone), password: text(body.password),
+  }));
+}
 
 // Phiên đăng nhập (giống bảng user_sessions của BE): mỗi lần đăng nhập tạo 1 phiên,
 // token chứa id phiên -> đăng xuất / đổi mật khẩu / thu hồi phiên làm token hết hiệu lực.
@@ -76,18 +119,37 @@ const accountResponse = (u) => ({
 
 export const authRoutes = [
   // ----- Auth -----
-  ['POST', '/auth/register/otp', ({ db, body }) => {
-    if (db.users.some((u) => u.email.toLowerCase() === String(body.email).toLowerCase())) conflict('AUTH_EMAIL_EXISTS');
+  ['POST', '/auth/register/otp', ({ body }) => {
+    purgeVerificationState();
+    const email = String(body?.email ?? '').trim().toLowerCase();
+    rejectInvalidFields({ email: validateEmail(email) });
+    registrationChallenges.set(email, { expiresAt: Date.now() + 300_000, attempts: 0 });
     return otpChallenge();
   }],
+  ['POST', '/auth/register/verify', ({ body }) => {
+    purgeVerificationState();
+    const email = String(body?.email ?? '').trim().toLowerCase();
+    rejectInvalidFields({ email: validateEmail(email) });
+    const challenge = registrationChallenges.get(email);
+    if (!challenge || body.otp !== DEMO_OTP) {
+      if (challenge && ++challenge.attempts >= 5) registrationChallenges.delete(email);
+      fail(400, 'AUTH_OTP_INVALID_OR_EXPIRED', 'Mã xác minh không đúng hoặc đã hết hạn.');
+    }
+    registrationChallenges.delete(email);
+    const registrationToken = randomBytes(32).toString('base64url');
+    registrationProofs.set(registrationToken, { email, expiresAt: Date.now() + PROOF_TTL_MS });
+    return { email, registrationToken, expiresIn: PROOF_TTL_MS / 1000 };
+  }],
   ['POST', '/auth/register', ({ db, body }) => {
-    if (body.otp !== DEMO_OTP) fail(400, 'AUTH_OTP_INVALID_OR_EXPIRED', 'Mã OTP không đúng (bản demo: 123456)');
-    if (!STRONG.test(body.password ?? '')) bad('REQUEST_INVALID');
-    if (db.users.some((u) => u.email.toLowerCase() === String(body.email).toLowerCase())) conflict('AUTH_EMAIL_EXISTS');
+    validateRegistrationBody(body);
+    purgeVerificationState();
+    const proof = registrationProofs.get(body.registrationToken);
+    if (!proof) fail(400, 'AUTH_REGISTRATION_TOKEN_INVALID_OR_EXPIRED', 'Phiên xác minh email không hợp lệ hoặc đã hết hạn.');
+    if (db.users.some((u) => u.email.toLowerCase() === proof.email)) conflict('AUTH_EMAIL_EXISTS');
     if (db.users.some((u) => u.phone && normalizePhone(u.phone) === normalizePhone(body.phone))) conflict('AUTH_PHONE_EXISTS');
     const user = {
       id: uuid(),
-      email: String(body.email).trim().toLowerCase(),
+      email: proof.email,
       phone: normalizePhone(body.phone),
       displayName: String(body.displayName ?? '').trim(),
       status: 'ACTIVE',
@@ -103,6 +165,7 @@ export const authRoutes = [
       createdAt: now(),
     };
     db.users.push(user);
+    registrationProofs.delete(body.registrationToken);
     return userResponse(user);
   }],
   ['POST', '/auth/login', (ctx) => {
@@ -127,7 +190,7 @@ export const authRoutes = [
   ['POST', '/auth/password-reset/otp', () => otpChallenge()],
   ['POST', '/auth/password-reset', ({ db, body }) => {
     if (body.otp !== DEMO_OTP) fail(400, 'AUTH_OTP_INVALID_OR_EXPIRED', 'Mã OTP không đúng (bản demo: 123456)');
-    if (!STRONG.test(body.newPassword ?? '')) bad('REQUEST_INVALID');
+    rejectInvalidFields({ newPassword: validateNewPassword(body.newPassword ?? '') });
     const user = findByIdentifier(db, body.identifier);
     if (user) {
       user.password = body.newPassword;
@@ -157,7 +220,7 @@ export const authRoutes = [
     const me = requireUser(ctx);
     if (ctx.body.currentPassword !== me.password) bad('ACCOUNT_CURRENT_PASSWORD_INVALID');
     if (ctx.body.newPassword === me.password) bad('ACCOUNT_PASSWORD_UNCHANGED');
-    if (!STRONG.test(ctx.body.newPassword ?? '')) bad('REQUEST_INVALID');
+    rejectInvalidFields({ newPassword: validateNewPassword(ctx.body.newPassword ?? '') });
     me.password = ctx.body.newPassword;
     revokeSessions(ctx.db, me.id, 'PASSWORD_CHANGED');
     return undefined;
@@ -225,8 +288,10 @@ export const authRoutes = [
     const list = db.reviews.filter((r) => r.productId === params.productId && r.status === 'PUBLISHED').sort(byNewest());
     const count = list.length;
     const averageRating = count ? Math.round((list.reduce((s, r) => s + r.rating, 0) / count) * 10) / 10 : 0;
-    const page = slice(list.map(reviewResponse), query);
-    return { summary: { count, averageRating }, ...page };
+    const breakdown = Object.fromEntries([1, 2, 3, 4, 5].map((star) => [star, list.filter((r) => r.rating === star).length]));
+    const filtered = query.has('rating') ? list.filter((r) => r.rating === Number(query.get('rating'))) : list;
+    const page = slice(filtered.map((review) => reviewResponse(review, db)), query);
+    return { summary: { count, averageRating, breakdown }, ...page };
   }],
 
   ['GET', '/shops/{shopId}/public', ({ db, params }) => {
@@ -266,7 +331,7 @@ export const authRoutes = [
     const averageRating = count
       ? Math.round((allShopReviews.reduce((sum, review) => sum + review.rating, 0) / count) * 10) / 10
       : 0;
-    return { shopId: shop.id, summary: { count, averageRating }, rating: rating ? Number(rating) : null, ...slice(reviews.map(reviewResponse), query) };
+    return { shopId: shop.id, summary: { count, averageRating }, rating: rating ? Number(rating) : null, ...slice(reviews.map((review) => reviewResponse(review, db)), query) };
   }],
 
   // ----- Thông báo -----
@@ -299,7 +364,10 @@ export const authRoutes = [
 ];
 
 // ReviewResponse
-export const reviewResponse = (r) => ({
+export const reviewResponse = (r, db = null) => ({
+  status: r.status,
+  productName: db?.products?.find((p) => p.id === r.productId)?.name ?? null,
+  productImageUrl: db?.products?.find((p) => p.id === r.productId)?.images?.find((image) => image.primary)?.url ?? null,
   id: r.id,
   orderItemId: r.orderItemId,
   productId: r.productId,

@@ -9,27 +9,22 @@ import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../hooks/useLanguage';
 import {
   getPasswordStrength,
+  registrationFieldErrors,
   serverErrorKey,
-  validateEmail,
-  validateNewPassword,
-  validatePhone,
+  validateRegistration,
 } from './validation';
 
 const STRENGTH_KEYS = ['', 'weak', 'medium', 'strong'];
 
 /**
- * Form đăng ký: họ tên, email, số điện thoại, mật khẩu (+ độ mạnh), nhập lại mật khẩu,
- * đồng ý điều khoản (bắt buộc) và đăng ký nhận tin (tuỳ chọn).
- * - onOtpSent(pending, values): đã gửi OTP -> chuyển sang màn nhập mã
- * - onSwitch('login')
- * - initialValues: dữ liệu đã nhập trước đó (khi bấm "Đổi thông tin" từ màn OTP quay lại)
+ * Bước cuối: chỉ tạo tài khoản sau khi email đã được backend xác minh.
+ * Email là read-only; proof chỉ tồn tại trong state, không lưu localStorage.
  */
-function RegisterForm({ onOtpSent, onSwitch, onNavigate, initialValues }) {
+function RegisterForm({ verification, onSuccess, onSwitch, onNavigate, onChangeEmail, onVerificationExpired, initialValues }) {
   const { t } = useLanguage();
   const { register } = useAuth();
   const [values, setValues] = useState({
     name: '',
-    email: '',
     phone: '',
     password: '',
     confirmPassword: '',
@@ -51,10 +46,7 @@ function RegisterForm({ onOtpSent, onSwitch, onNavigate, initialValues }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {
-      name: values.name.trim().length >= 2 ? '' : 'auth.errors.nameRequired',
-      email: validateEmail(values.email),
-      phone: validatePhone(values.phone),
-      password: validateNewPassword(values.password),
+      ...validateRegistration({ ...values, email: verification.email }),
       confirmPassword:
         values.confirmPassword && values.confirmPassword === values.password ? '' : 'auth.errors.confirmMismatch',
       agree: values.agree ? '' : 'auth.errors.termsRequired',
@@ -64,15 +56,21 @@ function RegisterForm({ onOtpSent, onSwitch, onNavigate, initialValues }) {
 
     setSubmitting(true);
     try {
-      // Bước 1: backend gửi OTP tới email; tài khoản chỉ được tạo sau khi nhập đúng mã.
-      const pending = await register({
+      const user = await register({
         name: values.name.trim(),
-        email: values.email.trim(),
+        registrationToken: verification.registrationToken,
         phone: values.phone.replace(/[\s.]/g, ''),
         password: values.password,
       });
-      onOtpSent(pending, values);
+      onSuccess(user, 'register');
     } catch (error) {
+      const expired = error?.code === 'AUTH_REGISTRATION_TOKEN_INVALID_OR_EXPIRED'
+        || error?.fieldErrors?.some((field) => field.field === 'registrationToken');
+      if (expired) {
+        onVerificationExpired(values);
+        return;
+      }
+      setErrors((current) => ({ ...current, ...registrationFieldErrors(error) }));
       setServerError(serverErrorKey(error));
     } finally {
       setSubmitting(false);
@@ -88,13 +86,14 @@ function RegisterForm({ onOtpSent, onSwitch, onNavigate, initialValues }) {
         label={t('auth.fullName')}
         placeholder={t('auth.fullNamePlaceholder')}
         autoComplete="name"
+        maxLength={120}
         autoFocus
         value={values.name}
         onChange={update('name')}
         error={errors.name && t(errors.name)}
       />
 
-      {/* Email + số điện thoại nằm 2 cột trên màn hình rộng */}
+      {/* Không cho đổi email đã xác minh mà giữ nguyên proof cũ. */}
       <div className="auth-form__grid">
         <Input
           type="email"
@@ -102,9 +101,10 @@ function RegisterForm({ onOtpSent, onSwitch, onNavigate, initialValues }) {
           label={t('auth.email')}
           placeholder={t('auth.emailPlaceholder')}
           autoComplete="email"
-          value={values.email}
-          onChange={update('email')}
-          error={errors.email && t(errors.email)}
+          maxLength={320}
+          value={verification.email}
+          readOnly
+          hint={t('auth.emailVerified')}
         />
         <Input
           type="tel"
@@ -118,6 +118,7 @@ function RegisterForm({ onOtpSent, onSwitch, onNavigate, initialValues }) {
           error={errors.phone && t(errors.phone)}
         />
       </div>
+      <button type="button" className="auth-link" disabled={submitting} onClick={onChangeEmail}>{t('auth.changeEmail')}</button>
 
       <PasswordField
         name="password"

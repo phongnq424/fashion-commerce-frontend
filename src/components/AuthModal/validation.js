@@ -3,10 +3,11 @@
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Số di động Việt Nam: 0xxxxxxxxx, 84xxxxxxxxx hoặc +84xxxxxxxxx.
-const PHONE_PATTERN = /^(0|\+?84)\d{9}$/;
+const PHONE_PATTERN = /^(?:0|\+?84)[35789]\d{8}$/;
 
 export function validateEmail(value) {
   if (!value.trim()) return 'auth.errors.emailRequired';
+  if (value.trim().length > 320) return 'auth.errors.emailTooLong';
   if (!EMAIL_PATTERN.test(value.trim())) return 'auth.errors.emailInvalid';
   return '';
 }
@@ -27,18 +28,49 @@ export function validatePhone(value) {
   return '';
 }
 
-// Mật khẩu mới: ít nhất 8 ký tự, có cả chữ và số
+// Khớp @StrongPassword: 12 code point, có chữ/số Unicode, tối đa 72 BYTE UTF-8.
 export function validateNewPassword(value) {
   if (!value) return 'auth.errors.passwordRequired';
-  if (value.length < 8 || !/[a-zA-Z]/.test(value) || !/\d/.test(value)) return 'auth.errors.passwordWeak';
+  if (new TextEncoder().encode(value).length > 72) return 'auth.errors.passwordTooLong';
+  if (Array.from(value).length < 12 || !/\p{L}/u.test(value) || !/\p{Nd}/u.test(value)) return 'auth.errors.passwordWeak';
   return '';
+}
+
+export function validateRegistration({ name, email, phone, password }) {
+  const trimmedName = name.trim();
+  return {
+    name: !trimmedName ? 'auth.errors.nameRequired' : trimmedName.length > 120 ? 'auth.errors.nameTooLong' : '',
+    email: validateEmail(email),
+    phone: validatePhone(phone),
+    password: validateNewPassword(password),
+  };
+}
+
+// Lỗi của dữ liệu đăng ký phải quay về đúng ô, không bị báo nhầm là OTP sai.
+export function registrationFieldErrors(error) {
+  const errors = {};
+  const fields = { displayName: 'name', email: 'email', phone: 'phone', password: 'password' };
+  const keys = {
+    displayName: { Size: 'auth.errors.nameTooLong', default: 'auth.errors.nameRequired' },
+    email: { Size: 'auth.errors.emailTooLong', NotBlank: 'auth.errors.emailRequired', default: 'auth.errors.emailInvalid' },
+    phone: { NotBlank: 'auth.errors.phoneRequired', default: 'auth.errors.phoneInvalid' },
+    password: { default: 'auth.errors.passwordRule' },
+  };
+  for (const item of error?.fieldErrors ?? []) {
+    const field = fields[item.field];
+    if (field) errors[field] = keys[item.field][item.code] ?? keys[item.field].default;
+  }
+  if (error?.code === 'AUTH_EMAIL_EXISTS') errors.email = 'auth.errors.emailTaken';
+  if (error?.code === 'AUTH_PHONE_EXISTS') errors.phone = 'auth.errors.phoneTaken';
+  if (error?.code === 'AUTH_PHONE_INVALID') errors.phone = 'auth.errors.phoneInvalid';
+  return errors;
 }
 
 // Độ mạnh mật khẩu: 0 (chưa nhập) | 1 yếu | 2 trung bình | 3 mạnh
 export function getPasswordStrength(value) {
   if (!value) return 0;
   let score = 0;
-  if (value.length >= 8) score += 1;
+  if (Array.from(value).length >= 12) score += 1;
   if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score += 1;
   if (/\d/.test(value)) score += 1;
   if (/[^a-zA-Z0-9]/.test(value)) score += 1;
@@ -59,6 +91,10 @@ export function serverErrorKey(error) {
     EMAIL_TAKEN: 'auth.errors.emailTaken',
     AUTH_EMAIL_EXISTS: 'auth.errors.emailTaken',
     AUTH_PHONE_EXISTS: 'auth.errors.phoneTaken',
+    AUTH_PHONE_INVALID: 'auth.errors.phoneInvalid',
+    AUTH_REGISTRATION_TOKEN_INVALID_OR_EXPIRED: 'auth.errors.registrationExpired',
+    AUTH_REGISTRATION_IN_PROGRESS: 'auth.errors.registrationInProgress',
+    AUTH_OTP_TEMPORARILY_UNAVAILABLE: 'auth.errors.verificationUnavailable',
     OTP_INVALID: 'auth.errors.otpInvalid',
     OTP_EXPIRED: 'auth.errors.otpExpired',
     OTP_TOO_MANY_ATTEMPTS: 'auth.errors.otpTooMany',

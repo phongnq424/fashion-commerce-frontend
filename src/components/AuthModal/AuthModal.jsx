@@ -4,6 +4,7 @@ import Logo from '../layout/Logo';
 import Icon from '../common/Icon';
 import LoginForm from './LoginForm';
 import RegisterForm from './RegisterForm';
+import EmailForm from './EmailForm';
 import ForgotPasswordForm from './ForgotPasswordForm';
 import OtpForm from './OtpForm';
 import { useAuth } from '../../hooks/useAuth';
@@ -28,22 +29,53 @@ function AuthModal({ onNotify }) {
   // Đăng ký đang chờ nhập OTP + dữ liệu form (để bấm "Đổi thông tin" quay lại không mất chữ đã gõ)
   const [pending, setPending] = useState(null);
   const [registerDraft, setRegisterDraft] = useState(null);
+  const [verification, setVerification] = useState(null);
+  const [emailDraft, setEmailDraft] = useState('');
+  const [registrationNotice, setRegistrationNotice] = useState('');
   const isOpen = authView !== null;
   // Không có đăng ký nào đang chờ mà lại vào màn 'verify' -> về màn đăng ký
-  const view = authView === 'verify' && !pending ? 'register' : (authView ?? 'login');
+  const view = (authView === 'verify' && !pending) || (authView === 'registerDetails' && !verification)
+    ? 'register' : (authView ?? 'login');
 
   // Đóng popup -> xoá đăng ký đang chờ và dữ liệu nháp
   useEffect(() => {
     if (!isOpen) {
       setPending(null);
       setRegisterDraft(null);
+      setVerification(null);
+      setEmailDraft('');
+      setRegistrationNotice('');
     }
   }, [isOpen]);
 
-  const handleOtpSent = (info, values) => {
+  const handleOtpSent = (info) => {
     setPending(info);
-    setRegisterDraft(values);
+    setEmailDraft(info.email);
+    setVerification(null);
+    setRegistrationNotice('');
     openAuth('verify');
+  };
+
+  const handleEmailVerified = (proof) => {
+    setVerification(proof);
+    setPending(null);
+    openAuth('registerDetails');
+  };
+
+  const changeEmail = () => {
+    setVerification(null);
+    setPending(null);
+    setRegisterDraft(null);
+    setRegistrationNotice('');
+    openAuth('register');
+  };
+
+  const handleVerificationExpired = (values) => {
+    setRegisterDraft(values);
+    setVerification(null);
+    setPending(null);
+    setRegistrationNotice('auth.errors.registrationExpired');
+    openAuth('register');
   };
 
   // Mở / đóng <dialog> theo state, đồng thời khoá cuộn trang phía sau
@@ -58,6 +90,13 @@ function AuthModal({ onNotify }) {
   }, [isOpen]);
 
   const handleSuccess = (user, kind) => {
+    if (user.loginRequired) {
+      setVerification(null);
+      setRegisterDraft(null);
+      openAuth('login');
+      onNotify?.('success', t('auth.registrationCreated'));
+      return;
+    }
     closeAuth();
     const key = kind === 'register' ? 'auth.welcomeNew' : 'auth.welcome';
     onNotify?.('success', t(key, { name: user.name }));
@@ -111,15 +150,21 @@ function AuthModal({ onNotify }) {
         {/* Chỉ vẽ form khi popup mở -> mỗi lần mở lại, form trống và sạch lỗi */}
         {isOpen && view === 'login' && <LoginForm onSuccess={handleSuccess} onSwitch={openAuth} />}
         {isOpen && view === 'register' && (
+          <EmailForm initialEmail={emailDraft} notice={registrationNotice} onOtpSent={handleOtpSent} onSwitch={openAuth} />
+        )}
+        {isOpen && view === 'registerDetails' && (
           <RegisterForm
-            onOtpSent={handleOtpSent}
+            verification={verification}
+            onSuccess={handleSuccess}
+            onChangeEmail={changeEmail}
+            onVerificationExpired={handleVerificationExpired}
             onSwitch={openAuth}
             onNavigate={closeAuth}
             initialValues={registerDraft}
           />
         )}
         {isOpen && view === 'verify' && (
-          <OtpForm pending={pending} onSuccess={handleSuccess} onBack={() => openAuth('register')} />
+          <OtpForm pending={pending} onVerified={handleEmailVerified} onBack={changeEmail} />
         )}
         {isOpen && view === 'forgot' && <ForgotPasswordForm onSwitch={openAuth} />}
 

@@ -54,22 +54,26 @@ export function AuthProvider({ children }) {
     return loggedIn;
   }, []);
 
-  // Bước 1 chỉ gửi email để backend phát OTP; thông tin đăng ký vẫn giữ trong state của modal.
-  const register = useCallback(async (data) => {
-    const challenge = await authService.requestRegistrationOtp(data.email);
-    return { ...challenge, registration: data, otpSentTo: data.email };
+  // Bước 1 chỉ gửi email. Không tạo user hoặc lưu thông tin đăng ký ở backend.
+  const requestEmailVerification = useCallback(async (email) => {
+    const challenge = await authService.requestRegistrationOtp(email);
+    return { ...challenge, email, otpSentTo: email };
   }, []);
 
-  // Bước 2 gửi toàn bộ RegisterRequest kèm OTP, sau đó đăng nhập để lấy token.
-  const verifyRegistration = useCallback(async ({ registration, code }) => {
-    await authService.register({ ...registration, otp: code });
-    const loggedIn = await authService.login({
-      identifier: registration.email,
-      password: registration.password,
-      remember: true,
-    });
-    setUser(loggedIn);
-    return loggedIn;
+  // Bước 2 chỉ xác minh email, nhận proof ngắn hạn; đây chưa phải phiên đăng nhập.
+  const verifyRegistration = useCallback((data) => authService.verifyRegistrationEmail(data), []);
+
+  // Bước 3 mới gửi hồ sơ và tạo user. Email do backend lấy từ proof đã xác minh.
+  const register = useCallback(async (data) => {
+    const created = await authService.register(data);
+    try {
+      const loggedIn = await authService.login({ identifier: created.email, password: data.password, remember: true });
+      setUser(loggedIn);
+      return loggedIn;
+    } catch {
+      // Account creation succeeded even if automatic login fails. Do not submit registration twice.
+      return { ...created, loginRequired: true };
+    }
   }, []);
 
   const resendOtp = useCallback((email) => authService.requestRegistrationOtp(email), []);
@@ -104,13 +108,14 @@ export function AuthProvider({ children }) {
       closeAuth,
       login,
       register,
+      requestEmailVerification,
       verifyRegistration,
       resendOtp,
       logout,
       updateProfile,
       changePassword,
     }),
-    [user, isAuthLoading, authView, openAuth, closeAuth, login, register, verifyRegistration, resendOtp, logout, updateProfile, changePassword],
+    [user, isAuthLoading, authView, openAuth, closeAuth, login, register, requestEmailVerification, verifyRegistration, resendOtp, logout, updateProfile, changePassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

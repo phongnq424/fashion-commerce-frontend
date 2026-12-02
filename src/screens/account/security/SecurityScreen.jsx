@@ -8,10 +8,9 @@ import { useLanguage } from '../../../hooks/useLanguage';
 import { getSessions, revokeSession } from '../../../services/authService';
 import { formatDateTime } from '../../../utils/status';
 import AccountLayout from '../components/AccountLayout';
+import { validateNewPassword } from '../../../components/AuthModal/validation';
 import './SecurityScreen.css';
 
-// Mật khẩu mạnh giống Backend (@StrongPassword): 8–72 ký tự, có chữ thường, chữ hoa, số và ký tự đặc biệt
-const STRONG = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,72}$/;
 const PHONE_RE = /^(0|\+?84)(3|5|7|8|9)\d{8}$/;
 
 // Mã lỗi Backend -> key chữ
@@ -106,7 +105,8 @@ function PasswordForm({ onNotify }) {
     event.preventDefault();
     const next = {};
     if (!form.currentPassword) next.currentPassword = t('market.security.errors.needPassword');
-    if (!STRONG.test(form.newPassword)) next.newPassword = t('market.security.errors.weak');
+    const passwordError = validateNewPassword(form.newPassword);
+    if (passwordError) next.newPassword = t(passwordError);
     else if (form.newPassword === form.currentPassword) next.newPassword = t('market.security.errors.unchanged');
     if (form.confirm !== form.newPassword) next.confirm = t('market.security.errors.confirm');
     setErrors(next);

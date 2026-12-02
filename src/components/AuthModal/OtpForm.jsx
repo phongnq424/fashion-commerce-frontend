@@ -16,7 +16,7 @@ const OTP_LENGTH = 6;
  * 6 ô, mỗi ô 1 số. Hỗ trợ: tự nhảy ô khi gõ, Backspace lùi ô, phím ← →,
  * dán cả 6 số một lần, và điện thoại tự gợi ý mã từ SMS (autoComplete="one-time-code").
  */
-function OtpForm({ pending, onSuccess, onBack }) {
+function OtpForm({ pending, onVerified, onBack }) {
   const { t } = useLanguage();
   const { verifyRegistration, resendOtp } = useAuth();
   const [digits, setDigits] = useState(() => Array(OTP_LENGTH).fill(''));
@@ -26,6 +26,7 @@ function OtpForm({ pending, onSuccess, onBack }) {
   const [resent, setResent] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(pending.resendAfter);
   const inputsRef = useRef([]);
+  const inFlight = useRef(false);
 
   // Đếm ngược tới lúc được bấm "Gửi lại mã"
   useEffect(() => {
@@ -42,21 +43,28 @@ function OtpForm({ pending, onSuccess, onBack }) {
   const focusBox = (index) => inputsRef.current[Math.max(0, Math.min(OTP_LENGTH - 1, index))]?.focus();
 
   const submit = async (code) => {
+    if (inFlight.current) return;
     if (code.length < OTP_LENGTH) {
       setErrorKey('auth.errors.otpRequired');
       return;
     }
+    inFlight.current = true;
     setSubmitting(true);
     setErrorKey('');
     try {
-      const user = await verifyRegistration({ registration: pending.registration, code });
-      onSuccess(user, 'register');
+      const verification = await verifyRegistration({ email: pending.email, code });
+      onVerified(verification);
     } catch (error) {
-      setErrorKey(serverErrorKey(error));
+      if (error?.fieldErrors?.some((field) => field.field === 'otp')) {
+        setErrorKey('auth.errors.otpRequired');
+      } else {
+        setErrorKey(serverErrorKey(error));
+      }
       // Sai mã -> xoá các ô để nhập lại từ đầu
       setDigits(Array(OTP_LENGTH).fill(''));
       focusBox(0);
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   };
@@ -111,7 +119,7 @@ function OtpForm({ pending, onSuccess, onBack }) {
     setResending(true);
     setErrorKey('');
     try {
-      const info = await resendOtp(pending.registration.email);
+      const info = await resendOtp(pending.email);
       setSecondsLeft(info.resendAfter);
       setDigits(Array(OTP_LENGTH).fill(''));
       setResent(true);
@@ -190,13 +198,13 @@ function OtpForm({ pending, onSuccess, onBack }) {
             {t('auth.otpResendIn', { time: `${mm}:${ss}` })}
           </span>
         ) : (
-          <button type="button" className="auth-link auth-link--strong" onClick={handleResend} disabled={resending}>
+          <button type="button" className="auth-link auth-link--strong" onClick={handleResend} disabled={resending || submitting}>
             {resending ? t('auth.sending') : t('auth.otpResend')}
           </button>
         )}
       </p>
 
-      <button type="button" className="auth-link auth-back" onClick={onBack}>
+      <button type="button" className="auth-link auth-back" disabled={submitting || resending} onClick={onBack}>
         <Icon name="chevronLeft" size={16} />
         {t('auth.otpChangeInfo')}
       </button>
