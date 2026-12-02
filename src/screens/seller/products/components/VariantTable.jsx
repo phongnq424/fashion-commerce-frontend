@@ -4,6 +4,7 @@ import Dialog from '../../../../components/common/Dialog';
 import Input from '../../../../components/common/Input';
 import Select from '../../../../components/common/FieldSelect';
 import StatusBadge from '../../../../components/common/StatusBadge';
+import { useSeller } from '../../../../hooks/useSeller';
 import { useLanguage } from '../../../../hooks/useLanguage';
 import { variantLabel } from '../../../../services/seller/catalogOptions';
 import { formatPrice } from '../../../../utils/format';
@@ -21,6 +22,7 @@ const digits = (value) => String(value ?? '').replace(/\D/g, '');
  * - product: ProductResponse   - onAction(type, variant | null, payload) -> Promise   - busy
  */
 function VariantTable({ product, onAction, busy }) {
+  const { can } = useSeller();
   const { t, language } = useLanguage();
   const [dialog, setDialog] = useState(null); // { type: 'price'|'info'|'stock'|'add', variant }
   const [form, setForm] = useState({});
@@ -96,19 +98,19 @@ function VariantTable({ product, onAction, busy }) {
                   <StatusBadge tone={statusTone(variant.status)}>{t(`seller.variantStatus.${variant.status}`)}</StatusBadge>
                 </td>
                 <td className="actions">
-                  <button type="button" className="text-btn" disabled={busy} onClick={() => open('price', variant)}>
+                  <button type="button" className="text-btn" disabled={busy || !can('shop.sku.manage')} onClick={() => open('price', variant)}>
                     {t('seller.variantTable.editPrice')}
                   </button>
-                  <button type="button" className="text-btn" disabled={busy} onClick={() => open('stock', variant)}>
+                  <button type="button" className="text-btn" disabled={busy || !can('shop.inventory.adjust')} onClick={() => open('stock', variant)}>
                     {t('seller.variantTable.editStock')}
                   </button>
-                  <button type="button" className="text-btn" disabled={busy} onClick={() => open('info', variant)}>
+                  <button type="button" className="text-btn" disabled={busy || !can('shop.sku.manage')} onClick={() => open('info', variant)}>
                     {t('common.edit')}
                   </button>
                   <button
                     type="button"
                     className={`text-btn ${variant.status === 'ACTIVE' ? 'text-btn--danger' : ''}`}
-                    disabled={busy}
+                    disabled={busy || !can('shop.sku.manage')}
                     onClick={() => onAction('status', variant, { status: variant.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })}
                   >
                     {variant.status === 'ACTIVE' ? t('seller.variantTable.disable') : t('seller.variantTable.enable')}
@@ -120,7 +122,7 @@ function VariantTable({ product, onAction, busy }) {
         </table>
       </div>
       <div className="variant-table__foot">
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => open('add')}>
+        <Button variant="outline" size="sm" disabled={busy || !can('shop.sku.manage')} onClick={() => open('add')}>
           + {t('seller.variantTable.addVariant')}
         </Button>
         <span className="cell-sub">{t('seller.variantTable.optionsLocked')}</span>

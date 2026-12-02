@@ -28,9 +28,19 @@ export function markAllNotificationsRead() {
 // Bấm vào thông báo -> mở trang liên quan (dựa trên payload backend gửi kèm)
 export function getNotificationLink(notification) {
   const payload = notification?.payload ?? {};
-  if (payload.returnId) return `/account/returns/${payload.returnId}`;
-  if (payload.orderId) return `/account/orders/${payload.orderId}`;
-  if (payload.productId) return `/product/${payload.productId}`;
+  const type = notification?.type ?? '';
+  const shopQuery = payload.shopId ? `?shopId=${encodeURIComponent(payload.shopId)}` : '';
+  if (typeof payload.targetPath === 'string' && /^\/(?![\\/])/.test(payload.targetPath)) return payload.targetPath;
+  if (payload.returnId) {
+    const seller = ['RETURN_REQUESTED', 'RETURN_CANCELLED', 'RETURN_DISPATCHED'].includes(type);
+    return seller ? `/seller/returns/${encodeURIComponent(payload.returnId)}${shopQuery}`
+      : `/account/returns/${encodeURIComponent(payload.returnId)}`;
+  }
+  if (type.startsWith('SHOP_PAYOUT_')) return `/seller/finance${shopQuery}`;
+  if (type.startsWith('SELLER_ONBOARDING_')) return '/seller/register/status';
+  if (type.startsWith('SHOP_MEMBER_') || type.startsWith('SHOP_OWNERSHIP_')) return '/seller/invitations';
+  if (payload.orderId) return `/account/orders/${encodeURIComponent(payload.orderId)}`;
+  if (payload.productId) return `/product/${encodeURIComponent(payload.productId)}${type.startsWith('REVIEW') ? '#reviews' : ''}`;
   return null;
 }
 

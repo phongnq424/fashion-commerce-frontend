@@ -1,5 +1,5 @@
 // Kênh người bán: đăng ký bán hàng, shop, nhân viên, sản phẩm, đơn, COD, trả hàng, voucher, tài chính, báo cáo
-import { requireShop, requireUser } from '../guard.js';
+import { effectiveShopPermissions, requireShop, requireUser } from '../guard.js';
 import {
   completeShopOrder,
   financeEntry,
@@ -285,7 +285,7 @@ export const sellerRoutes = [
     const mine = ctx.db.shops.filter((s) => s.members.some((m) => m.userId === me.id && m.status === 'ACTIVE') && s.status !== 'CLOSED');
     return slice(mine.map((shop) => {
       const member = shop.members.find((item) => item.userId === me.id && item.status === 'ACTIVE');
-      return { ...shopSummary(shop), myRoles: clone(member?.roles ?? []), myPermissions: member?.roles?.includes('SHOP_OWNER') ? ['*'] : [] };
+      return { ...shopSummary(shop), myRoles: clone(member?.roles ?? []), myPermissions: effectiveShopPermissions(member?.roles ?? []) };
     }), ctx.query);
   }],
   ['GET', '/shops/{shopId}', (ctx) => shopResponse(requireShop(ctx, ctx.params.shopId).shop)],
@@ -308,6 +308,13 @@ export const sellerRoutes = [
     const { shop } = requireShop(ctx, ctx.params.shopId, 'owner');
     Object.assign(shop, { status: 'CLOSED', updatedAt: now() });
     return undefined;
+  }],
+  ['GET', '/shops/{shopId}/shipping-providers', (ctx) => {
+    const { shop } = requireShop(ctx, ctx.params.shopId);
+    const onboarding = ctx.db.onboardings.find((row) => row.shop.shopId === shop.id);
+    return clone(onboarding?.shippingProviders ?? PROVIDERS.map((provider) => ({
+      ...provider, available: true, enabled: provider.code === 'GHN', pickupAddressId: null,
+    })));
   }],
   ['GET', '/shops/{shopId}/settings', (ctx) => ({ shopId: ctx.params.shopId, ...clone(requireShop(ctx, ctx.params.shopId).shop.settings) })],
   ['PUT', '/shops/{shopId}/settings', (ctx) => {

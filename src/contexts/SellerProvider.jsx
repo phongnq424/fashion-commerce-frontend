@@ -4,6 +4,8 @@ import { STORAGE_KEYS } from '../constants/storageKeys';
 import { useAuth } from '../hooks/useAuth';
 import { getMyOnboarding } from '../services/seller/onboardingService';
 import { getMyShops } from '../services/seller/shopService';
+import { fetchAllSlices } from '../services/seller/constants';
+import { useLocation } from 'react-router-dom';
 
 const readSaved = () => {
   try {
@@ -23,13 +25,14 @@ const readSaved = () => {
  */
 export function SellerProvider({ children }) {
   const { user } = useAuth();
+  const { search } = useLocation();
   const [shops, setShops] = useState([]);
   const [shopId, setShopId] = useState(readSaved);
   const [onboarding, setOnboarding] = useState(null);
   const [status, setStatus] = useState('loading');
 
   const refreshShops = useCallback(async () => {
-    const page = await getMyShops();
+    const page = await fetchAllSlices(getMyShops);
     setShops(page.items);
     setShopId((current) => (page.items.some((item) => item.id === current) ? current : page.items[0]?.id ?? null));
     return page.items;
@@ -43,6 +46,8 @@ export function SellerProvider({ children }) {
 
   useEffect(() => {
     if (!user) {
+      setShops([]);
+      setOnboarding(null);
       setStatus('ready');
       return;
     }
@@ -67,7 +72,14 @@ export function SellerProvider({ children }) {
     }
   }, [shopId]);
 
+  useEffect(() => {
+    const requestedShopId = new URLSearchParams(search).get('shopId');
+    if (requestedShopId && shops.some((item) => item.id === requestedShopId)) setShopId(requestedShopId);
+  }, [search, shops]);
+
   const shop = shops.find((item) => item.id === shopId) ?? null;
+  const permissions = shop?.myPermissions ?? [];
+  const can = useCallback((permission) => (shop?.myPermissions ?? []).includes(permission), [shop]);
   const roles = shop?.myRoles ?? [];
   const value = useMemo(
     () => ({
@@ -75,6 +87,8 @@ export function SellerProvider({ children }) {
       shop,
       shopId: shop?.id ?? null,
       roles,
+      permissions,
+      can,
       isOwner: roles.includes('SHOP_OWNER'),
       onboarding,
       status,
@@ -82,7 +96,7 @@ export function SellerProvider({ children }) {
       refreshShops,
       refreshOnboarding,
     }),
-    [shops, shop, roles, onboarding, status, refreshShops, refreshOnboarding],
+    [shops, shop, roles, permissions, can, onboarding, status, refreshShops, refreshOnboarding],
   );
 
   return <SellerContext.Provider value={value}>{children}</SellerContext.Provider>;

@@ -29,7 +29,7 @@ export function getShopProducts(shopId, { limit = MAX_PAGE, offset = 0 } = {}) {
   return apiClient.get(`${base(shopId)}?limit=${Math.min(limit, MAX_PAGE)}&offset=${offset}`);
 }
 
-// Tải tối đa 500 sản phẩm (danh sách / tồn kho / thống kê)
+// Follow all backend pages for lists and statistics.
 export function getAllShopProducts(shopId) {
   return fetchAllSlices(({ limit, offset }) => getShopProducts(shopId, { limit, offset }));
 }

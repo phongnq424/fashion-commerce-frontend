@@ -35,7 +35,7 @@ const fromShop = (shop) => ({
 function ProfileForm({ shopId, onNotify }) {
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const { isOwner, refreshShops } = useSeller();
+  const { isOwner, refreshShops, can } = useSeller();
   const [shop, setShop] = useState(null);
   const [form, setForm] = useState(null);
   const [errors, setErrors] = useState({});
@@ -173,7 +173,7 @@ function ProfileForm({ shopId, onNotify }) {
       <aside className="seller-detail__side product-side">
         <section className="account-card">
           <div className="product-side__actions">
-            <Button type="submit" fullWidth disabled={saving}>
+            <Button type="submit" fullWidth disabled={saving || !can('shop.profile.update')}>
               {saving ? t('common.saving') : t('seller.profile.save')}
             </Button>
             <Button variant="ghost" fullWidth onClick={() => setForm(fromShop(shop))}>

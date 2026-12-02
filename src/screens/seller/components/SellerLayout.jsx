@@ -145,18 +145,23 @@ function ShopSwitcher() {
 }
 
 // Mục menu có hiện với vai trò của tôi trong shop đang chọn không
-function canSee(item, myRoles) {
-  if (!item.roles) return true;
-  // Chưa có shop / không đọc được vai trò (SHOP_STAFF = FE tự suy ra) -> hiện hết, để Backend quyết định
-  if (!myRoles.length || myRoles.includes('SHOP_OWNER') || myRoles.includes('SHOP_STAFF')) return true;
-  return item.roles.some((role) => myRoles.includes(role));
+const NAV_PERMISSIONS = {
+  orders: 'shop.orders.read', returns: 'shop.returns.respond', cod: 'shop.cod.manage',
+  products: 'shop.product.read', newProduct: 'shop.product.create', inventory: 'shop.inventory.read',
+  vouchers: 'shop.voucher.manage', reviews: 'shop.reviews.reply', finance: 'shop.sales.read', reports: 'shop.sales.read',
+  profile: 'shop.profile.read', settings: 'shop.settings.manage', staff: 'shop.staff.read',
+};
+function canSee(item, permissions, isOwner) {
+  if (item.id === 'ownership') return isOwner;
+  if (item.id === 'returns') return permissions.includes('shop.returns.respond') || permissions.includes('shop.refunds.manage');
+  return !NAV_PERMISSIONS[item.id] || permissions.includes(NAV_PERMISSIONS[item.id]);
 }
 
 function SellerShell() {
   const { t } = useLanguage();
   const { user, isAuthLoading, openAuth, logout } = useAuth();
-  const { shopId, status, roles: myRoles = [] } = useSeller();
-  const navGroups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => canSee(item, myRoles)) })).filter(
+  const { shopId, status, permissions = [], isOwner } = useSeller();
+  const navGroups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => canSee(item, permissions, isOwner)) })).filter(
     (group) => group.items.length > 0,
   );
   const { pathname } = useLocation();

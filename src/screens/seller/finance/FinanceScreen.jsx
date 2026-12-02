@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '../../../components/common/Button';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
@@ -20,9 +20,14 @@ import { formatDateTime, statusTone } from '../../../utils/status';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 
+import { fetchAllSlices } from '../../../services/seller/constants';
+import { newIdempotencyKey } from '../../../services/orderService';
+
 const TABS = ['payouts', 'transactions', 'settlements'];
 
 function FinancePanel({ shopId, onNotify }) {
+  const { can } = useSeller();
+  const payoutAttempt = useRef(null);
   const { t, language } = useLanguage();
   const price = (value) => formatPrice(value ?? 0, language);
   const [account, setAccount] = useState(null);
@@ -39,9 +44,9 @@ function FinancePanel({ shopId, onNotify }) {
       const [acc, set, payouts, transactions, settlements] = await Promise.all([
         getFinanceAccount(shopId),
         getFinanceSettings(shopId),
-        getPayouts(shopId, { limit: 50 }),
-        getTransactions(shopId, { limit: 50 }),
-        getSettlements(shopId, { limit: 50 }),
+        fetchAllSlices((page) => getPayouts(shopId, page)),
+        fetchAllSlices((page) => getTransactions(shopId, page)),
+        fetchAllSlices((page) => getSettlements(shopId, page)),
       ]);
       setAccount(acc);
       setSettings(set);
@@ -65,7 +70,10 @@ function FinancePanel({ shopId, onNotify }) {
     if (!(value > 0)) return;
     setBusy(true);
     try {
-      await requestPayout(shopId, { amountMinor: value, note });
+      const signature = JSON.stringify([shopId, value, note]);
+      if (payoutAttempt.current?.signature !== signature) payoutAttempt.current = { signature, key: newIdempotencyKey() };
+      await requestPayout(shopId, { amountMinor: value, note, idempotencyKey: payoutAttempt.current.key });
+      payoutAttempt.current = null;
       onNotify?.('success', t('market.finance.payoutRequested'));
       setAmount('');
       setNote('');
@@ -110,7 +118,7 @@ function FinancePanel({ shopId, onNotify }) {
           {t('market.finance.requestTitle')}
         </h2>
         <p className="account-muted">{t('market.finance.requestHint', { min: price(settings.minimumPayoutMinor) })}</p>
-        <form className="seller-form" onSubmit={submitPayout}>
+        {can('shop.payout.request') && <form className="seller-form" onSubmit={submitPayout}>
           <div className="seller-form__row">
             <Input label={t('market.finance.amount')} type="number" min={settings.minimumPayoutMinor} max={account.availableBalanceMinor} value={amount} onChange={(e) => setAmount(e.target.value)} />
             <Input label={t('market.finance.note')} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
@@ -120,7 +128,7 @@ function FinancePanel({ shopId, onNotify }) {
               {t('market.finance.request')}
             </Button>
           </div>
-        </form>
+        </form>}
       </section>
 
       <div className="account-tabs" role="tablist">
@@ -154,7 +162,7 @@ function FinancePanel({ shopId, onNotify }) {
                     <td>{p.decisionNote || p.sellerNote || '—'}</td>
                     <td>{formatDateTime(p.createdAt, language)}</td>
                     <td className="actions">
-                      {p.status === 'REQUESTED' && (
+                      {can('shop.payout.request') && p.status === 'REQUESTED' && (
                         <button type="button" className="text-btn" disabled={busy} onClick={() => cancel(p)}>{t('common.cancel')}</button>
                       )}
                     </td>

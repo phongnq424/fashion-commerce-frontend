@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { WishlistContext } from './WishlistContext';
 import { useAuth } from '../hooks/useAuth';
+import { fetchAllSlices } from '../services/seller/constants';
 import {
   addToWishlist,
   getWishlist,
@@ -33,7 +34,7 @@ export function WishlistProvider({ children }) {
       return;
     }
     try {
-      const page = await getWishlist({ limit: 100 });
+      const page = await fetchAllSlices(getWishlist);
       setItems(page.items);
     } catch (error) {
       console.warn('[Wishlist] Không tải được danh sách yêu thích', error);

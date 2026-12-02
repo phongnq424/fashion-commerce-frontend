@@ -1,6 +1,5 @@
 import { apiClient } from '../apiClient';
 import { enc } from './constants';
-import { getAllShopProducts } from './sellerProductService';
 
 // =====================================================================
 // ĐÁNH GIÁ SẢN PHẨM CỦA SHOP — API thật
@@ -10,27 +9,16 @@ import { getAllShopProducts } from './sellerProductService';
 // =====================================================================
 
 export async function getShopReviews(shopId) {
-  const [products, firstPage] = await Promise.all([
-    getAllShopProducts(shopId),
-    apiClient.get(`/shops/${enc(shopId)}/reviews?limit=100&offset=0`, { auth: false }),
-  ]);
+  const firstPage = await apiClient.get(`/shops/${enc(shopId)}/reviews?limit=100&offset=0`, { auth: false });
   const items = [...(firstPage?.items ?? [])];
   let page = firstPage;
   while (page?.hasMore) {
     page = await apiClient.get(`/shops/${enc(shopId)}/reviews?limit=100&offset=${items.length}`, { auth: false });
     items.push(...(page?.items ?? []));
   }
-  const productById = new Map((products?.items ?? []).map((product) => [product.id, product]));
   return {
     ...firstPage,
-    items: items.map((review) => {
-      const product = productById.get(review.productId);
-      return {
-        ...review,
-        productName: product?.name ?? review.productId,
-        productImageUrl: product?.primaryImageUrl ?? null,
-      };
-    }),
+    items,
     limit: items.length,
     offset: 0,
     hasMore: false,

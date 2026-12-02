@@ -1,5 +1,6 @@
 import { apiClient } from '../apiClient';
 import { enc, MAX_PAGE } from './constants';
+import { newIdempotencyKey } from '../orderService';
 
 // =====================================================================
 // TÀI CHÍNH & BÁO CÁO CỦA SHOP — API thật (quyền shop.sales.read: chủ shop, quản lý, tài chính)
@@ -49,8 +50,10 @@ export function getPayouts(shopId, { status = '', limit = 50, offset = 0 } = {})
   return apiClient.get(`${base(shopId)}/finance/payouts?${query}`);
 }
 
-export function requestPayout(shopId, { amountMinor, note }) {
-  return apiClient.post(`${base(shopId)}/finance/payouts`, { amountMinor: Number(amountMinor), note: note?.trim() || null });
+export function requestPayout(shopId, { amountMinor, note, idempotencyKey = newIdempotencyKey() }) {
+  return apiClient.post(`${base(shopId)}/finance/payouts`,
+    { amountMinor: Number(amountMinor), note: note?.trim() || null },
+    { headers: { 'Idempotency-Key': idempotencyKey } });
 }
 
 export function cancelPayout(shopId, payout, note) {

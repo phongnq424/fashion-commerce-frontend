@@ -13,6 +13,8 @@ import { formatDateTime, statusTone } from '../../../utils/status';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 
+import { fetchAllSlices } from '../../../services/seller/constants';
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const ERROR_KEYS = {
@@ -49,7 +51,7 @@ function StaffTable({ shopId, onNotify }) {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { isOwner, refreshShops } = useSeller();
+  const { isOwner, refreshShops, can } = useSeller();
   const [members, setMembers] = useState([]);
   const [dialog, setDialog] = useState(null); // { type: invite|roles|remove|leave, member }
   const [email, setEmail] = useState('');
@@ -57,7 +59,7 @@ function StaffTable({ shopId, onNotify }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    setMembers((await getMembers(shopId)).items);
+    setMembers((await fetchAllSlices((page) => getMembers(shopId, page))).items);
   }, [shopId]);
 
   useEffect(() => {
@@ -115,7 +117,7 @@ function StaffTable({ shopId, onNotify }) {
                 {t('seller.staff.leave')}
               </Button>
             )}
-            <Button size="sm" onClick={() => open('invite')}>
+            <Button size="sm" disabled={!can('shop.staff.invite')} onClick={() => open('invite')}>
               + {t('seller.staff.invite')}
             </Button>
           </div>
@@ -164,10 +166,10 @@ function StaffTable({ shopId, onNotify }) {
                     <td className="actions">
                       {!owner && !me(member) && (
                         <>
-                          <button type="button" className="text-btn" onClick={() => open('roles', member)}>
+                          <button type="button" className="text-btn" disabled={!can('shop.staff.roles.manage')} onClick={() => open('roles', member)}>
                             {t('seller.staff.changeRoles')}
                           </button>
-                          <button type="button" className="text-btn text-btn--danger" onClick={() => open('remove', member)}>
+                          <button type="button" className="text-btn text-btn--danger" disabled={!can('shop.staff.remove')} onClick={() => open('remove', member)}>
                             {member.status === 'INVITED' ? t('seller.staff.revoke') : t('seller.staff.remove')}
                           </button>
                         </>

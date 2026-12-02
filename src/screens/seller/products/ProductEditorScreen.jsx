@@ -66,6 +66,7 @@ function validateBasic(basic, t) {
 
 // ---------- TẠO MỚI ----------
 function CreateForm({ shopId, onNotify }) {
+  const { can } = useSeller();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const categories = useCategoryOptions();
@@ -151,10 +152,10 @@ function CreateForm({ shopId, onNotify }) {
           <h2 className="account-card__title seller-section-title">{t('seller.productForm.publishTitle')}</h2>
           <p className="account-muted">{t('seller.productForm.publishHint')}</p>
           <div className="product-side__actions">
-            <Button fullWidth disabled={saving} onClick={() => submit(true)}>
+            <Button fullWidth disabled={saving || !can('shop.product.create') || !can('shop.product.publish')} onClick={() => submit(true)}>
               {t('seller.productForm.saveAndPublish')}
             </Button>
-            <Button variant="outline" fullWidth disabled={saving} onClick={() => submit(false)}>
+            <Button variant="outline" fullWidth disabled={saving || !can('shop.product.create')} onClick={() => submit(false)}>
               {t('seller.productForm.saveDraft')}
             </Button>
           </div>
@@ -170,6 +171,7 @@ function CreateForm({ shopId, onNotify }) {
 
 // ---------- SỬA ----------
 function EditForm({ shopId, productId, onNotify }) {
+  const { can } = useSeller();
   const { t, language } = useLanguage();
   const categories = useCategoryOptions();
   const [product, setProduct] = useState(null);
@@ -250,7 +252,7 @@ function EditForm({ shopId, productId, onNotify }) {
     return Promise.resolve(false);
   };
 
-  const canPublish = ['DRAFT', 'ARCHIVED'].includes(product.status);
+  const canPublish = can('shop.product.publish') && ['DRAFT', 'ARCHIVED'].includes(product.status);
 
   return (
     <div className="seller-detail">
@@ -268,7 +270,7 @@ function EditForm({ shopId, productId, onNotify }) {
             <Button variant="ghost" disabled={busy} onClick={() => setBasic(basicFrom(product))}>
               {t('seller.productForm.reset')}
             </Button>
-            <Button disabled={busy} onClick={saveBasic}>
+            <Button disabled={busy || !can('shop.product.update')} onClick={saveBasic}>
               {t('seller.productForm.saveInfo')}
             </Button>
           </div>
@@ -277,7 +279,7 @@ function EditForm({ shopId, productId, onNotify }) {
           <h2 className="account-card__title seller-section-title">{t('seller.productForm.imagesTitle')}</h2>
           <ImageListEditor
             images={sorted}
-            busy={busy}
+            busy={busy || !can('shop.product.update')}
             onAdd={(url) => run(() => addImage(shopId, productId, { expectedVersion: v, storageKey: url, altText: product.name, sortOrder: sorted.length, primary: false }), 'seller.productForm.imageAdded')}
             onRemove={(id) => run(() => deleteImage(shopId, productId, id, v), 'seller.productForm.imageRemoved')}
             onPrimary={(id) => run(() => setPrimaryImage(shopId, productId, id, v), 'seller.productForm.saved')}
@@ -324,7 +326,7 @@ function EditForm({ shopId, productId, onNotify }) {
                 {t('seller.products.publish')}
               </Button>
             )}
-            {product.status === 'ACTIVE' && (
+            {can('shop.product.publish') && product.status === 'ACTIVE' && (
               <Button variant="outline" fullWidth disabled={busy} onClick={() => run(() => unpublishProduct(shopId, productId, v), 'seller.products.unpublished')}>
                 {t('seller.products.unpublish')}
               </Button>

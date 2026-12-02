@@ -481,6 +481,14 @@ export const buyerRoutes = [
   }],
 
   // Đánh giá
+  ['GET', '/orders/{orderId}/reviews', (ctx) => {
+    const me = requireUser(ctx);
+    const order = ctx.db.orders.find((row) => row.id === ctx.params.orderId && row.buyerId === me.id);
+    if (!order) notFound('ORDER_NOT_FOUND');
+    const itemIds = new Set(ctx.db.shopOrders.filter((so) => so.orderId === order.id).flatMap((so) => so.items.map((item) => item.id)));
+    return ctx.db.reviews.filter((review) => review.buyerId === me.id && itemIds.has(review.orderItemId))
+      .map((review) => reviewResponse(review, ctx.db));
+  }],
   ['POST', '/order-items/{orderItemId}/review', (ctx) => {
     const me = requireUser(ctx);
     const { so, item } = myOrderItem(ctx.db, me, ctx.params.orderItemId);

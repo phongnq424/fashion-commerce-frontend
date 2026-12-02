@@ -31,12 +31,15 @@ export const currentUserId = () => readAuthSession()?.user?.id ?? null;
 export const enc = encodeURIComponent;
 
 // Tải hết các trang của 1 API dạng SliceResponse { items, hasMore } (tối đa maxPages trang)
-export async function fetchAllSlices(load, { limit = MAX_PAGE, maxPages = 5 } = {}) {
+export async function fetchAllSlices(load, { limit = MAX_PAGE, maxPages = Infinity } = {}) {
   const items = [];
+  let hasMore = false;
   for (let page = 0; page < maxPages; page += 1) {
     const result = await load({ limit, offset: page * limit });
     items.push(...(result?.items ?? []));
-    if (!result?.hasMore) break;
+    hasMore = Boolean(result?.hasMore);
+    if (!hasMore) break;
+    if (!result?.items?.length) throw new Error('Pagination returned an empty page with hasMore=true');
   }
-  return { items, limit: items.length, offset: 0, hasMore: false };
+  return { items, limit: items.length, offset: 0, hasMore };
 }

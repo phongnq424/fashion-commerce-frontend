@@ -25,7 +25,7 @@ export const SHOP_ORDER_STATUSES = [
   'CANCELLED',
   'RETURNED',
 ];
-export const CANCELLABLE = ['PENDING_PAYMENT', 'PENDING_CONFIRMATION', 'PROCESSING', 'READY_TO_SHIP'];
+export const CANCELLABLE = ['PENDING_CONFIRMATION', 'PROCESSING', 'READY_TO_SHIP'];
 // Trạng thái vận đơn được phép chuyển tiếp (giống ShopOrderService của Backend)
 export const SHIPMENT_TRANSITIONS = {
   PICKED_UP: ['IN_TRANSIT', 'DELIVERY_FAILED'],
@@ -44,7 +44,7 @@ export function getShopOrders(shopId, { status = '', limit = MAX_PAGE, offset = 
   return apiClient.get(`${list(shopId)}?${query}`);
 }
 
-// Tải tối đa 500 đơn (dùng cho thống kê / đếm việc cần làm)
+// Follow all backend pages for lists and statistics.
 export function getAllShopOrders(shopId, { status = '' } = {}) {
   return fetchAllSlices(({ limit, offset }) => getShopOrders(shopId, { status, limit, offset }));
 }

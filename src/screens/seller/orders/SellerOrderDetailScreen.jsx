@@ -46,6 +46,7 @@ const plusDays = (days) => {
 
 // Khối VIỆC CẦN LÀM theo trạng thái đơn (đặt trên cùng để người bán thấy ngay)
 function ActionPanel({ order, providers, busy, onRun, onCancel }) {
+  const { can } = useSeller();
   const { t } = useLanguage();
   const [note, setNote] = useState('');
   const [dispatch, setDispatch] = useState({ carrierCode: '', trackingNumber: '', eta: plusDays(3) });
@@ -60,7 +61,9 @@ function ActionPanel({ order, providers, busy, onRun, onCancel }) {
     setShipment((s) => ({ ...s, status: (SHIPMENT_TRANSITIONS[order.shipment?.status] ?? [])[0] ?? '' }));
   }, [order.shipment?.status]);
 
-  const canCancel = CANCELLABLE.includes(order.status);
+  const requiredPermission = ['READY_TO_SHIP', 'SHIPPED'].includes(order.status) ? 'shop.shipping.update' : 'shop.orders.process';
+  if (!can(requiredPermission)) return null;
+  const canCancel = can('shop.orders.process') && CANCELLABLE.includes(order.status);
   const cancelBtn = canCancel && (
     <Button variant="outline" className="btn--danger-outline" disabled={busy} onClick={onCancel}>
       {t('seller.orders.actions.cancel')}

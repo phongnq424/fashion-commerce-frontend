@@ -12,6 +12,7 @@ import SellerPage from '../components/SellerPage';
 const digits = (value) => String(value ?? '').replace(/\D/g, '');
 
 function SettingsForm({ shopId, onNotify }) {
+  const { can } = useSeller();
   const { t, language } = useLanguage();
   const [form, setForm] = useState(null);
   const [providers, setProviders] = useState([]);
@@ -84,7 +85,7 @@ function SettingsForm({ shopId, onNotify }) {
               <input type="checkbox" role="switch" checked={form.autoAcceptOrders} onChange={(e) => setForm({ ...form, autoAcceptOrders: e.target.checked })} />
             </label>
             <div className="seller-form__actions">
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || !can('shop.settings.manage')}>
                 {saving ? t('common.saving') : t('common.save')}
               </Button>
             </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import Icon from '../../../components/common/Icon';
@@ -23,13 +23,19 @@ function ProductReviews({ product }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('loading');
+  const requestRef = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setStatus('loading');
     try {
-      setData(await getReviews(product, { rating: filter, page }));
+      const result = await getReviews(product, { rating: filter, page });
+      if (requestId !== requestRef.current) return;
+      setData((previous) => ({ ...result, items: page === 1 ? result.items :
+        [...new Map([...(previous?.items ?? []), ...result.items].map((item) => [item.id, item])).values()] }));
       setStatus('success');
     } catch (error) {
+      if (requestId !== requestRef.current) return;
       console.error(error);
       setStatus('error');
     }
@@ -37,6 +43,7 @@ function ProductReviews({ product }) {
 
   useEffect(() => {
     load();
+    return () => { requestRef.current += 1; };
   }, [load]);
 
   const changeFilter = (value) => {

@@ -26,6 +26,7 @@ const ERROR_KEYS = {
 };
 
 function ReturnDetail({ shopId, returnId, onNotify }) {
+  const { can } = useSeller();
   const { t, language } = useLanguage();
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('loading');
@@ -105,7 +106,7 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
       </div>
 
       {/* VIỆC CẦN LÀM theo trạng thái */}
-      {data.status === 'REQUESTED' && (
+      {can('shop.returns.respond') && data.status === 'REQUESTED' && (
         <section className="account-card action-panel">
           <h2 className="account-card__title">
             <Icon name="clock" size={18} />
@@ -123,7 +124,7 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
           </div>
         </section>
       )}
-      {['APPROVED', 'RETURNING'].includes(data.status) && (
+      {can('shop.returns.respond') && ['APPROVED', 'RETURNING'].includes(data.status) && (
         <section className="account-card action-panel">
           <h2 className="account-card__title">
             <Icon name="package" size={18} />
@@ -138,7 +139,7 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
           </div>
         </section>
       )}
-      {data.status === 'RECEIVED' && (
+      {can('shop.refunds.manage') && data.status === 'RECEIVED' && (
         <section className="account-card action-panel">
           <h2 className="account-card__title">
             <Icon name="card" size={18} />

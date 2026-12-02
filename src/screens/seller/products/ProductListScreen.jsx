@@ -27,6 +27,7 @@ const ERROR_KEYS = {
 };
 
 function ProductTable({ shopId, onNotify }) {
+  const { can } = useSeller();
   const { t, language } = useLanguage();
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((item) => item.id === params.get('status')) ?? TABS[0];
@@ -155,7 +156,7 @@ function ProductTable({ shopId, onNotify }) {
                           {t('common.edit')}
                         </Link>
                         {['ACTIVE', 'DRAFT', 'ARCHIVED'].includes(p.status) && (
-                          <button type="button" className="text-btn" disabled={busyId === p.id} onClick={() => toggle(p)}>
+                          <button type="button" className="text-btn" disabled={busyId === p.id || !can('shop.product.publish')} onClick={() => toggle(p)}>
                             {p.status === 'ACTIVE' ? t('seller.products.unpublish') : t('seller.products.publish')}
                           </button>
                         )}
@@ -186,13 +187,13 @@ function ProductTable({ shopId, onNotify }) {
  */
 function ProductListScreen({ onNotify }) {
   const { t } = useLanguage();
-  const { shopId } = useSeller();
+  const { shopId, can } = useSeller();
   return (
     <SellerPage
       title={t('seller.products.title')}
       subtitle={t('seller.products.subtitle')}
       actions={
-        shopId && (
+        shopId && can('shop.product.create') && (
           <Button as={Link} to="/seller/products/new">
             <Icon name="plus" size={18} />
             {t('seller.nav.newProduct')}

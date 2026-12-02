@@ -412,7 +412,7 @@ const marketVi = {
       passwordTitle: 'Đổi mật khẩu',
       newPassword: 'Mật khẩu mới',
       confirmPassword: 'Nhập lại mật khẩu mới',
-      passwordHint: '8–72 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.',
+      passwordHint: 'Ít nhất 12 ký tự, gồm chữ và số; tối đa 72 byte UTF-8.',
       passwordNote: 'Sau khi đổi mật khẩu, mọi thiết bị (kể cả thiết bị này) sẽ bị đăng xuất. Hãy đăng nhập lại bằng mật khẩu mới.',
       changePassword: 'Đổi mật khẩu',
       passwordChanged: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại.',

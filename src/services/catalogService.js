@@ -12,15 +12,15 @@ import { getCategories } from './productService';
  */
 
 const PAGE_LIMIT = 100; // Backend cho tối đa 100 / lần
-const MAX_PAGES = 3; // tối đa 300 sản phẩm Backend
 
 export async function getPublicProducts(params = {}) {
   const categories = await getCategories();
   const byId = new Map(categories.map((category) => [category.id, category]));
 
   const items = [];
+  const seenCursors = new Set();
   let cursor = null;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  while (true) {
     const query = new URLSearchParams({ sort: 'NEWEST', limit: String(PAGE_LIMIT) });
     Object.entries(params).forEach(([key, value]) => {
       if (value !== undefined && value !== null && value !== '') query.set(key, String(value));
@@ -28,8 +28,12 @@ export async function getPublicProducts(params = {}) {
     if (cursor) query.set('cursor', cursor);
     const result = mapProductSummaryPage(await apiClient.get(`/products?${query}`, { auth: false }));
     items.push(...result.items);
-    if (!result.hasMore || !result.nextCursor) break;
+    if (!result.hasMore) break;
+    if (!result.nextCursor || seenCursors.has(result.nextCursor) || !result.items.length) {
+      throw new Error('Invalid product pagination cursor');
+    }
     cursor = result.nextCursor;
+    seenCursors.add(cursor);
   }
 
   return items.map((product, index) => {

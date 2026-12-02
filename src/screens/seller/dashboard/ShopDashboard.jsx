@@ -5,7 +5,7 @@ import StatusBadge from '../../../components/common/StatusBadge';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
 import { getAllCodCollections } from '../../../services/seller/codService';
-import { getTopProducts } from '../../../services/seller/financeService';
+import { getSalesReport, getTopProducts } from '../../../services/seller/financeService';
 import { getAllShopOrders } from '../../../services/seller/sellerOrderService';
 import { getAllShopProducts, getShopProduct } from '../../../services/seller/sellerProductService';
 import { getAllShopReturns } from '../../../services/seller/sellerReturnService';
@@ -13,7 +13,7 @@ import { formatPrice } from '../../../utils/format';
 import { formatDateTime, statusTone } from '../../../utils/status';
 import { ShopAvatar } from '../components/SellerLayout';
 import RevenueChart from '../../../components/dashboard/RevenueChart';
-import { buildStats, KpiCard, PeriodFilter, StatusBars, TodoList, toInput, usePeriod } from '../../../components/dashboard/dashboardKit';
+import { addDays, daysBetween, buildStats, KpiCard, PeriodFilter, StatusBars, TodoList, toInput, usePeriod } from '../../../components/dashboard/dashboardKit';
 
 // =====================================================================
 // DASHBOARD CỦA 1 SHOP trong Kênh người bán (/seller) — theo thiết kế trang quản trị ban đầu:
@@ -125,6 +125,7 @@ export default function ShopDashboard() {
   const { range } = periodState;
   const [data, setData] = useState(null);
   const [top, setTop] = useState(null);
+  const [financial, setFinancial] = useState(null);
 
   // Dữ liệu của shop đang chọn (tải lại khi đổi shop)
   useEffect(() => {
@@ -132,7 +133,7 @@ export default function ShopDashboard() {
     setData(null);
     (async () => {
       const [orders, products, returns, cod] = await Promise.all([
-        getAllShopOrders(shopId),
+        optional(getAllShopOrders(shopId)),
         optional(getAllShopProducts(shopId)),
         optional(getAllShopReturns(shopId)),
         optional(getAllCodCollections(shopId)),
@@ -155,7 +156,7 @@ export default function ShopDashboard() {
           levels,
         };
       }
-      if (active) setData({ orders: orders.items, products: products?.items ?? null, returns: returns?.items ?? [], cod: cod?.items ?? [], stock });
+      if (active) setData({ orders: orders?.items ?? [], hasOrderAccess: Boolean(orders), products: products?.items ?? null, returns: returns?.items ?? [], cod: cod?.items ?? [], stock });
     })().catch((error) => {
       console.error(error);
       if (active) setData({ orders: [], products: null, returns: [], cod: [], stock: null, failed: true });
@@ -177,10 +178,41 @@ export default function ShopDashboard() {
     };
   }, [shopId, range]);
 
-  const stats = useMemo(() => (data ? buildStats(data.orders, range, { amount: (o) => o.totalMinor, statuses: ORDER_STATUSES }) : null), [data, range]);
+  useEffect(() => {
+    let active = true;
+    setFinancial(null);
+    const days = daysBetween(range.from, range.to);
+    const period = { from: toInput(range.from), to: toInput(range.to) };
+    const previous = { from: toInput(addDays(range.from, -days)), to: toInput(addDays(range.from, -1)) };
+    Promise.all([getSalesReport(shopId, period), getSalesReport(shopId, previous)])
+      .then(([current, previous]) => active && setFinancial({ current, previous }))
+      .catch(() => active && setFinancial(null));
+    return () => { active = false; };
+  }, [shopId, range]);
+
+  const stats = useMemo(() => {
+    if (!data) return null;
+    const result = buildStats(data.orders, range, { amount: () => 0, statuses: ORDER_STATUSES });
+    for (const key of ['current', 'previous']) {
+      const report = financial?.[key];
+      result[key].revenue = report?.finance.netRevenueMinor ?? 0;
+      result[key].average = report?.orders.averageCompletedOrderMinor ?? 0;
+    }
+    for (const day of financial?.current.daily ?? []) {
+      const date = new Date(day.date + 'T12:00:00').getTime();
+      const bucket = result.buckets.find((item) => date >= item.start && date < item.end);
+      if (bucket) { bucket.revenue += day.netRevenueMinor; bucket.orders += day.settledOrders; }
+    }
+    result.hasPrevious = Boolean(financial);
+    return result;
+  }, [data, range, financial]);
   if (!data || !stats) return <div className="account-skeleton" />;
 
-  const { change } = stats;
+  const change = (key) => {
+    if (!['revenue', 'average'].includes(key)) return stats.change(key);
+    if (!financial || !stats.previous[key]) return null;
+    return (stats.current[key] - stats.previous[key]) / stats.previous[key];
+  };
   const compareLabel = t('admin.dashboard.vsPrevious', { days: stats.days });
   const locale = language === 'vi' ? 'vi-VN' : 'en-US';
   const num = (value) => value.toLocaleString(locale);
@@ -217,22 +249,22 @@ export default function ShopDashboard() {
       <PeriodFilter state={periodState} days={stats.days} />
 
       <div className="kpi-grid">
-        <KpiCard icon="receipt" label={t('admin.dashboard.kpi.revenue')} value={formatPrice(stats.current.revenue, language)} change={change('revenue')} compareLabel={compareLabel} />
-        <KpiCard icon="bag" label={t('admin.dashboard.kpi.orders')} value={num(stats.current.orders)} change={change('orders')} compareLabel={compareLabel} />
-        <KpiCard icon="tag" label={t('admin.dashboard.kpi.average')} value={formatPrice(stats.current.average, language)} change={change('average')} compareLabel={compareLabel} />
-        <KpiCard icon="close" label={t('admin.dashboard.kpi.cancelRate')} value={`${(stats.current.cancelRate * 100).toFixed(1)}%`} change={change('cancelRate')} inverse compareLabel={compareLabel} />
+        <KpiCard icon="receipt" label={t('market.reports.net')} value={financial ? formatPrice(stats.current.revenue, language) : '—'} change={financial ? change('revenue') : null} compareLabel={compareLabel} />
+        <KpiCard icon="bag" label={t('admin.dashboard.kpi.orders')} value={data.hasOrderAccess ? num(stats.current.orders) : '—'} change={data.hasOrderAccess ? change('orders') : null} compareLabel={compareLabel} />
+        <KpiCard icon="tag" label={t('admin.dashboard.kpi.average')} value={financial ? formatPrice(stats.current.average, language) : '—'} change={financial ? change('average') : null} compareLabel={compareLabel} />
+        <KpiCard icon="close" label={t('admin.dashboard.kpi.cancelRate')} value={data.hasOrderAccess ? `${(stats.current.cancelRate * 100).toFixed(1)}%` : '—'} change={data.hasOrderAccess ? change('cancelRate') : null} inverse compareLabel={compareLabel} />
       </div>
 
       <div className="dashboard__row dashboard__row--chart">
         <section className="account-card dashboard-card">
           <div className="dashboard-card__head">
             <div>
-              <h2 className="account-card__title">{t('admin.dashboard.revenueTitle')}</h2>
+              <h2 className="account-card__title">{t('market.reports.net')}</h2>
               <p className="cell-sub">{t(`admin.dashboard.by.${stats.unit}`)}</p>
             </div>
-            <p className="dashboard-card__total">{formatPrice(stats.current.revenue, language)}</p>
+            <p className="dashboard-card__total">{financial ? formatPrice(stats.current.revenue, language) : '—'}</p>
           </div>
-          <RevenueChart buckets={stats.buckets} unit={stats.unit} />
+          {financial ? <RevenueChart buckets={stats.buckets} unit={stats.unit} title={t('market.reports.net')} /> : <p className="account-muted">{t('account.loadError')}</p>}
         </section>
 
         <section className="account-card dashboard-card">

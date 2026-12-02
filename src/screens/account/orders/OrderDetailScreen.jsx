@@ -14,7 +14,7 @@ import {
   RETURNABLE_SHOP_ORDER_STATUSES,
   REVIEWABLE_SHOP_ORDER_STATUSES,
 } from '../../../services/myOrderService';
-import { createReview, getRememberedReview, updateReview } from '../../../services/myReviewService';
+import { createReview, getOrderReviews, updateReview } from '../../../services/myReviewService';
 import { formatDeliveryRange, getDeliveryEstimate } from '../../../utils/delivery';
 import { formatPrice } from '../../../utils/format';
 import { formatDateTime, formatOptions, ORDER_STEPS, orderStepIndex, statusTone } from '../../../utils/status';
@@ -41,12 +41,14 @@ function OrderDetailScreen({ onNotify }) {
   const [status, setStatus] = useState('loading');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reviewing, setReviewing] = useState(null); // OrderItemResponse đang đánh giá
-  const [, setReviewTick] = useState(0); // gửi đánh giá xong -> vẽ lại để nút đổi thành "Sửa đánh giá"
+  const [reviews, setReviews] = useState({});
 
   const load = useCallback(async () => {
     setStatus('loading');
     try {
-      setOrder(await getMyOrder(orderId));
+      const [loadedOrder, loadedReviews] = await Promise.all([getMyOrder(orderId), getOrderReviews(orderId)]);
+      setOrder(loadedOrder);
+      setReviews(Object.fromEntries(loadedReviews.map((review) => [review.orderItemId, review])));
       setStatus('success');
     } catch (error) {
       console.error(error);
@@ -75,13 +77,13 @@ function OrderDetailScreen({ onNotify }) {
   };
 
   const handleReview = async (data) => {
-    const previous = getRememberedReview(reviewing.id);
+    const previous = reviews[reviewing.id];
     try {
-      if (previous) await updateReview(previous.id, data);
-      else await createReview(reviewing.id, data);
+      const saved = previous ? await updateReview(previous.id, data) : await createReview(reviewing.id, data);
+      setReviews((current) => ({ ...current, [saved.orderItemId]: saved }));
       onNotify?.('success', t(previous ? 'reviewForm.updated' : 'reviewForm.sent'));
       setReviewing(null);
-      setReviewTick((value) => value + 1);
+
     } catch (error) {
       setReviewing(null);
       fail(error);
@@ -202,9 +204,17 @@ function OrderDetailScreen({ onNotify }) {
                   <StatusBadge tone={statusTone(shop.status)}>{t(`shopOrderStatus.${shop.status}`)}</StatusBadge>
                 </header>
 
+                {shop.shipment && (
+                  <p className="account-muted">
+                    <Icon name="truck" size={16} /> {shop.shipment.carrierCode}
+                    {shop.shipment.trackingNumber && ` · ${shop.shipment.trackingNumber}`}
+                    {shop.shipment.estimatedDeliveryAt && ` · ${t('delivery.label')}: ${formatDateTime(shop.shipment.estimatedDeliveryAt, language)}`}
+                  </p>
+                )}
+
                 <ul className="order-items">
                   {(shop.items ?? []).map((item) => {
-                    const reviewed = getRememberedReview(item.id);
+                    const reviewed = reviews[item.id];
                     return (
                       <li key={item.id} className="order-item">
                         <Link to={`/product/${item.productId}`} className="item-thumb" aria-hidden="true" tabIndex={-1}>
@@ -228,7 +238,7 @@ function OrderDetailScreen({ onNotify }) {
                           <p className="account-muted">
                             {formatPrice(item.unitPriceMinor, language)} × {item.quantity}
                           </p>
-                          {canReview && !item.isGift && (
+                          {canReview && !item.isGift && (!reviewed || reviewed.status === 'PUBLISHED') && (
                             <button type="button" className="text-btn order-item__review" onClick={() => setReviewing(item)}>
                               <Icon name="star" size={16} />
                               {reviewed ? t('orderDetail.editReview') : t('orderDetail.writeReview')}
@@ -368,7 +378,7 @@ function OrderDetailScreen({ onNotify }) {
       <ReviewDialog
         open={reviewing !== null}
         item={reviewing}
-        review={reviewing ? getRememberedReview(reviewing.id) : null}
+        review={reviewing ? reviews[reviewing.id] ?? null : null}
         onClose={() => setReviewing(null)}
         onSubmit={handleReview}
       />

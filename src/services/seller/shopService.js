@@ -1,5 +1,5 @@
 import { apiClient } from '../apiClient';
-import { enc, SHIPPING_PROVIDERS } from './constants';
+import { enc } from './constants';
 
 // =====================================================================
 // SHOP CỦA TÔI — API thật
@@ -45,6 +45,7 @@ export function updateSettings(shopId, request) {
 }
 
 // Hãng vận chuyển dùng khi giao hàng. Backend chưa có API đọc danh sách hãng của shop sau khi đăng ký.
-export async function getShopShippingProviders() {
-  return SHIPPING_PROVIDERS;
+export async function getShopShippingProviders(shopId) {
+  const providers = await apiClient.get(`/shops/${enc(shopId)}/shipping-providers`);
+  return providers.filter((provider) => provider.enabled && provider.available);
 }

@@ -410,7 +410,7 @@ const marketEn = {
       passwordTitle: 'Change password',
       newPassword: 'New password',
       confirmPassword: 'Confirm new password',
-      passwordHint: '8–72 characters with upper and lower case letters, a number and a symbol.',
+      passwordHint: 'At least 12 characters with letters and numbers; at most 72 UTF-8 bytes.',
       passwordNote: 'After changing your password, every device (including this one) is signed out. Sign in again with the new password.',
       changePassword: 'Change password',
       passwordChanged: 'Password changed. Please sign in again.',

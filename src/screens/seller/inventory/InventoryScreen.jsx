@@ -17,6 +17,7 @@ const digits = (value) => String(value ?? '').replace(/\D/g, '');
 const stockLevel = (row) => (row.availableQuantity <= 0 ? 'out' : row.availableQuantity <= row.reorderPoint ? 'low' : 'ok');
 
 function InventoryTable({ shopId, onNotify }) {
+  const { can } = useSeller();
   const { t } = useLanguage();
   const [params, setParams] = useSearchParams();
   const filter = FILTERS.includes(params.get('filter')) ? params.get('filter') : 'all';
@@ -152,7 +153,7 @@ function InventoryTable({ shopId, onNotify }) {
                         <span className={`stock-level stock-level--${level}`}>{t(`seller.inventory.levels.${level}`)}</span>
                       </td>
                       <td className="actions">
-                        <button type="button" className="text-btn" onClick={() => open(row)}>
+                        <button type="button" className="text-btn" disabled={!can('shop.inventory.adjust')} onClick={() => open(row)}>
                           {t('seller.variantTable.editStock')}
                         </button>
                       </td>

@@ -26,7 +26,7 @@ function niceMax(max) {
   return { top: Math.ceil(max / step) * step, step };
 }
 
-function RevenueChart({ buckets, unit = 'day' }) {
+function RevenueChart({ buckets, unit = 'day', title }) {
   const { t, language } = useLanguage();
   const wrapRef = useRef(null);
   const [width, setWidth] = useState(640);
@@ -59,24 +59,29 @@ function RevenueChart({ buckets, unit = 'day' }) {
   const yearLabel = firstYear === lastYear ? String(firstYear) : `${firstYear}–${String(lastYear).slice(-2)}`;
   const yearTitle = firstYear === lastYear ? t('admin.dashboard.year', { year: firstYear }) : `${t('admin.dashboard.year', { year: firstYear })} – ${lastYear}`;
 
-  const { top, step } = niceMax(Math.max(...buckets.map((b) => b.revenue)));
+  const values = buckets.map((b) => b.revenue);
+  const { top: magnitude, step } = niceMax(Math.max(0, ...values.map(Math.abs)));
+  const hasNegative = values.some((value) => value < 0);
+  const top = values.some((value) => value > 0) || !hasNegative ? magnitude : 0;
+  const bottom = hasNegative ? -magnitude : 0;
   const plotW = width - PAD.left - PAD.right;
   const plotH = HEIGHT - PAD.top - PAD.bottom;
-  const band = plotW / buckets.length;
+  const band = plotW / Math.max(1, buckets.length);
   const barW = Math.max(3, Math.min(28, band * 0.62));
-  const y = (value) => PAD.top + plotH - (value / top) * plotH;
+  const y = (value) => PAD.top + plotH - ((value - bottom) / (top - bottom)) * plotH;
   const ticks = [];
-  for (let v = 0; v <= top + 1; v += step) ticks.push(v);
+  for (let v = bottom; v <= top + 1; v += step) ticks.push(v);
   const every = Math.ceil(buckets.length / Math.max(2, Math.floor(plotW / 70)));
 
   // Cột bo tròn 4px ở đầu cột, chân cột thẳng trên trục
   const barPath = (x, value) => {
-    const h = Math.max(0, (value / top) * plotH);
+    const h = Math.abs(y(value) - y(0));
     if (h === 0) return '';
     const r = Math.min(4, h, barW / 2);
-    const yTop = PAD.top + plotH - h;
-    const yBase = PAD.top + plotH;
-    return `M${x},${yBase} V${yTop + r} Q${x},${yTop} ${x + r},${yTop} H${x + barW - r} Q${x + barW},${yTop} ${x + barW},${yTop + r} V${yBase} Z`;
+    const yTop = y(value);
+    const yBase = y(0);
+    const corner = value >= 0 ? r : -r;
+    return `M${x},${yBase} V${yTop + corner} Q${x},${yTop} ${x + r},${yTop} H${x + barW - r} Q${x + barW},${yTop} ${x + barW},${yTop + corner} V${yBase} Z`;
   };
 
   const active = hover === null ? null : buckets[hover];
@@ -84,7 +89,7 @@ function RevenueChart({ buckets, unit = 'day' }) {
 
   return (
     <div className="revenue-chart" ref={wrapRef} onMouseLeave={() => setHover(null)}>
-      <svg width={width} height={HEIGHT} role="img" aria-label={`${t('admin.dashboard.revenueTitle')} · ${yearTitle}`}>
+      <svg width={width} height={HEIGHT} role="img" aria-label={`${title ?? t('admin.dashboard.revenueTitle')} · ${yearTitle}`}>
         {ticks.map((v) => (
           <g key={v}>
             <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} className={v === 0 ? 'revenue-chart__axis' : 'revenue-chart__grid'} />
