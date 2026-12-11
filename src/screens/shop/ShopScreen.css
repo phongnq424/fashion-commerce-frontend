@@ -1,14 +1,370 @@
+/* =====================================================================
+   TRANG GIAN HÀNG (/shop/:shopId)
+   [Thẻ hồ sơ shop (nền ảnh bìa, phủ tối) | Số liệu 2 cột + giới thiệu]
+   [Dạo | Tất cả sản phẩm | Bán chạy]
+   [Nội dung tab]
+   ===================================================================== */
+.shop-page {
+  padding-block: var(--space-5) var(--space-9);
+}
+
+/* ----- Đầu trang ----- */
+.shop-hero {
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: center;
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.shop-hero--skeleton {
+  min-height: 170px;
+  background: linear-gradient(90deg, var(--color-surface-muted), var(--color-tint-soft), var(--color-surface-muted));
+  background-size: 200% 100%;
+  animation: shop-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shop-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.shop-hero__card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--color-tint-deep);
+  color: var(--color-on-overlay);
+  overflow: hidden;
+}
+
+/* Ảnh bìa: 1 ảnh phủ kín, hoặc ghép 2–4 ảnh sản phẩm thành dải ngang */
+.shop-hero__cover {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+.shop-hero__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(1px);
+}
+
+.shop-hero__cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--color-scrim);
+}
+
+.shop-hero__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.shop-hero__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border: 3px solid rgb(255 255 255 / 0.85);
+  border-radius: 50%;
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: var(--fw-bold);
+  overflow: hidden;
+}
+
+.shop-hero__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shop-hero__names {
+  min-width: 0;
+}
+
+.shop-hero__name {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop-hero__sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--fs-xs);
+  opacity: 0.85;
+}
+
+.shop-hero__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.shop-hero__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  border: 1px solid rgb(255 255 255 / 0.85);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.shop-hero__btn:hover {
+  background: rgb(255 255 255 / 0.15);
+}
+
+.shop-hero__btn--primary {
+  border-color: var(--color-surface);
+  background: var(--color-surface);
+  color: var(--color-brand);
+}
+
+.shop-hero__btn--primary:hover {
+  background: var(--color-brand-soft);
+}
+
+.shop-hero__btn:focus-visible {
+  outline: 3px solid var(--color-on-overlay);
+  outline-offset: 2px;
+}
+
+/* Số liệu: 2 cột như mẫu */
+.shop-hero__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-6);
+  margin: 0;
+}
+
+.shop-hero__stat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.shop-hero__stat-icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.shop-hero__stat dt {
+  flex: none;
+  color: var(--color-text);
+}
+
+.shop-hero__stat dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--color-heading-accent);
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop-hero__desc {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--color-border);
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+}
+
+/* ----- Thanh tab ----- */
+.shop-tabs {
+  display: flex;
+  margin-block: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  scroll-margin-top: 140px; /* chừa chỗ cho header dính khi cuộn tới */
+  overflow-x: auto;
+}
+
+.shop-tabs__tab {
+  flex: 0 0 auto;
+  min-width: 160px;
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 3px solid transparent;
+  color: var(--color-text);
+  font-weight: var(--fw-medium);
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--transition), border-color var(--transition);
+}
+
+.shop-tabs__tab:hover {
+  color: var(--color-brand);
+}
+
+.shop-tabs__tab.is-active {
+  border-bottom-color: var(--color-brand);
+  color: var(--color-brand);
+  font-weight: var(--fw-bold);
+}
+
+/* ----- Tab "Dạo" ----- */
+.shop-home {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.shop-home__section .section-heading {
+  margin-bottom: var(--space-4);
+}
+
+/* Ô danh mục có ảnh bìa, chữ trên dải tối phía dưới */
+.shop-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shop-tiles__tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.shop-tiles__tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--transition);
+}
+
+.shop-tiles__tile:hover img {
+  transform: scale(1.05);
+}
+
+.shop-tiles__label {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4) var(--space-3);
+  background: linear-gradient(transparent, var(--color-scrim));
+  color: var(--color-on-overlay);
+  text-align: left;
+}
+
+.shop-tiles__label strong {
+  font-size: var(--fs-md);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
+}
+
+.shop-tiles__label small {
+  font-size: var(--fs-xs);
+  opacity: 0.9;
+}
+
+.shop-tiles__tile:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+/* ----- Tab "Tất cả sản phẩm" ----- */
 .shop-page__toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-3);
 }
 
 .shop-page__toolbar .category-page__filters {
   margin: 0;
+}
+
+.shop-page__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.shop-page__search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+.shop-page__search:focus-within {
+  border-color: var(--color-brand);
+}
+
+.shop-page__search input {
+  width: 200px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--fs-sm);
 }
 
 .shop-page__sort {
@@ -29,6 +385,48 @@
   font: inherit;
 }
 
-.shop-page .shop-strip {
-  margin-top: 0;
+.shop-page__count {
+  margin-bottom: var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+}
+
+.shop-page__empty,
+.shop-page__error {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-4);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .shop-hero {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+    padding: var(--space-3);
+  }
+
+  .shop-tabs__tab {
+    flex: 1 0 auto;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .shop-hero__stats {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+  }
+
+  .shop-page__tools,
+  .shop-page__search {
+    width: 100%;
+  }
+
+  .shop-page__search input {
+    flex: 1;
+    width: auto;
+  }
 }
