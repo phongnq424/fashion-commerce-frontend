@@ -63,6 +63,7 @@ const buyerEn = {
     setDefault: 'Set as default',
     choose: 'Select',
     line1Placeholder: 'House number, street',
+    prefilled: 'Name and phone are filled in from your account. You can still change them to ship to someone else.',
     deleteTitle: 'Delete this address?',
     deleteText: 'A deleted address cannot be restored.',
     added: 'Address added.',

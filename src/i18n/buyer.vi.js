@@ -80,6 +80,7 @@ const buyerVi = {
     setDefault: 'Đặt làm mặc định',
     choose: 'Chọn',
     line1Placeholder: 'Số nhà, tên đường',
+    prefilled: 'Đã điền sẵn họ tên và số điện thoại từ tài khoản của bạn. Bạn vẫn có thể sửa nếu giao cho người khác.',
     deleteTitle: 'Xoá địa chỉ này?',
     deleteText: 'Địa chỉ đã xoá sẽ không khôi phục được.',
     added: 'Đã thêm địa chỉ mới.',

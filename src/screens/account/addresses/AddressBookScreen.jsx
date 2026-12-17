@@ -250,6 +250,7 @@ function AddressBookScreen({ onNotify }) {
       <AddressFormDialog
         open={editing !== null}
         address={editing === 'new' ? null : editing}
+        firstAddress={status === 'success' && addresses.length === 0}
         onClose={() => setEditing(null)}
         onSubmit={handleSubmit}
       />

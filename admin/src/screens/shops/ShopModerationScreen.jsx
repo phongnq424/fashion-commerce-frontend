@@ -11,6 +11,7 @@ import { formatDateTime, statusTone } from '@shared/utils/status';
 import AdminPage from '../components/AdminPage';
 import { ListState, Pager, ReasonDialog, StatusTabs, useErrorText } from '../components/AdminParts';
 import { useAdminList } from '../components/useAdminList';
+import ShopDetailDialog from './ShopDetailDialog';
 
 // Hành động hợp lệ theo trạng thái shop
 const ACTIONS_BY_STATUS = { ACTIVE: ['SUSPEND', 'CLOSE'], SUSPENDED: ['REACTIVATE', 'CLOSE'], DRAFT: ['CLOSE'] };
@@ -104,6 +105,7 @@ function ShopModerationScreen({ onNotify }) {
   const list = useAdminList(loadShops, focusId ? { shop: focusId } : { status });
   const [action, setAction] = useState(null); // { shop, action }
   const [feeShop, setFeeShop] = useState(null);
+  const [detailShop, setDetailShop] = useState(null); // shop đang xem chi tiết
 
   const confirm = async ({ reason }) => {
     try {
@@ -145,10 +147,14 @@ function ShopModerationScreen({ onNotify }) {
               <tbody>
                 {list.items.map((shop) => (
                   <tr key={shop.id}>
-                    <td><strong>{shop.name}</strong><span className="cell-sub">/{shop.slug}</span></td>
+                    <td>
+                      <button type="button" className="shop-name-link" onClick={() => setDetailShop(shop)}>{shop.name}</button>
+                      <span className="cell-sub">/{shop.slug}</span>
+                    </td>
                     <td><StatusBadge tone={statusTone(shop.status)}>{t(`seller.shopStatus.${shop.status}`, { defaultValue: shop.status })}</StatusBadge></td>
                     <td>{formatDateTime(shop.activatedAt, language)}{shop.suspendedAt && <span className="cell-sub">{t('market.admin.shops.suspendedAt')}: {formatDateTime(shop.suspendedAt, language)}</span>}</td>
                     <td className="actions">
+                      <button type="button" className="text-btn" onClick={() => setDetailShop(shop)}>{t('market.admin.shops.view')}</button>{' '}
                       {(ACTIONS_BY_STATUS[shop.status] ?? []).map((a) => (
                         <button key={a} type="button" className="text-btn" onClick={() => setAction({ shop, action: a })}>{t(`market.admin.shops.actions.${a}`)}</button>
                       ))}{' '}
@@ -172,6 +178,15 @@ function ShopModerationScreen({ onNotify }) {
         onClose={() => setAction(null)}
         onConfirm={confirm}
       />
+      {detailShop && (
+        <ShopDetailDialog
+          shopId={detailShop.id}
+          actions={ACTIONS_BY_STATUS[detailShop.status] ?? []}
+          onClose={() => setDetailShop(null)}
+          onAction={(shop, a) => { setDetailShop(null); setAction({ shop, action: a }); }}
+          onFee={(shop) => { setDetailShop(null); setFeeShop(shop); }}
+        />
+      )}
       {feeShop && <FeeDialog shop={feeShop} onClose={() => setFeeShop(null)} onNotify={onNotify} />}
     </AdminPage>
   );

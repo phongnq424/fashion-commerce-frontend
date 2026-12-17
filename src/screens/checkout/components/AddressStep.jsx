@@ -39,14 +39,25 @@ function AddressStep({ selectedId, onSelect, onSubmit, busy, error }) {
   };
 
   return (
-    <section className="checkout-section" aria-labelledby="shipping-title">
+    <section className="checkout-section address-step" aria-labelledby="shipping-title">
       <h2 id="shipping-title" className="checkout-section__title">
         {t('checkout.stepShipping')}
       </h2>
 
       {loadError && <p className="checkout-alert">{t('market.errors.NETWORK_ERROR')}</p>}
-      {addresses === null && !loadError && <p>{t('market.common.loading')}</p>}
-      {addresses?.length === 0 && <p>{t('market.checkout.noAddress')}</p>}
+      {addresses === null && !loadError && <p className="address-step__loading">{t('market.common.loading')}</p>}
+
+      {/* Chưa có địa chỉ: khung trống có lời nhắc + nút thêm nằm gọn bên trong */}
+      {addresses?.length === 0 && (
+        <div className="address-step__empty">
+          <span className="address-step__empty-icon"><Icon name="mapPin" size={22} /></span>
+          <p>{t('market.checkout.noAddress')}</p>
+          <Button size="sm" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={16} />
+            {t('market.checkout.addAddress')}
+          </Button>
+        </div>
+      )}
 
       {addresses?.length > 0 && (
         <fieldset className="payment-methods">
@@ -72,10 +83,12 @@ function AddressStep({ selectedId, onSelect, onSubmit, busy, error }) {
         </fieldset>
       )}
 
-      <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
-        <Icon name="plus" size={16} />
-        {t('market.checkout.addAddress')}
-      </Button>
+      {addresses?.length > 0 && (
+        <Button variant="outline" size="sm" className="address-step__add" onClick={() => setAdding(true)}>
+          <Icon name="plus" size={16} />
+          {t('market.checkout.addAddress')}
+        </Button>
+      )}
 
       {error && (
         <p className="checkout-alert" role="alert">
@@ -89,7 +102,7 @@ function AddressStep({ selectedId, onSelect, onSubmit, busy, error }) {
         </Button>
       </div>
 
-      <AddressFormDialog open={adding} address={null} onClose={() => setAdding(false)} onSubmit={handleCreate} />
+      <AddressFormDialog open={adding} address={null} firstAddress={addresses?.length === 0} onClose={() => setAdding(false)} onSubmit={handleCreate} />
     </section>
   );
 }

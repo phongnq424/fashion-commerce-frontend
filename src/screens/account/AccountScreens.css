@@ -2028,3 +2028,10 @@
   color: var(--color-success);
 }
 
+
+/* Địa chỉ đầu tiên: dòng nhắc "đã điền sẵn họ tên, SĐT từ tài khoản" ngay dưới 2 ô đó */
+.address-form__prefill {
+  margin: calc(var(--space-2) * -1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+}

@@ -10,7 +10,7 @@ import { formatCompact } from '../../../utils/format';
 function joinedAgo(iso, language) {
   if (!iso) return null;
   const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000));
-  const rtf = new Intl.RelativeTimeFormat(LOCALES[language] ?? 'vi-VN', { numeric: 'always' });
+  const rtf = new Intl.RelativeTimeFormat(LOCALES[language] ?? 'vi-VN', { numeric: 'auto' });
   if (days >= 365) return rtf.format(-Math.floor(days / 365), 'year');
   if (days >= 30) return rtf.format(-Math.floor(days / 30), 'month');
   return rtf.format(-days, 'day');

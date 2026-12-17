@@ -697,6 +697,33 @@ const en = {
       server: 'The server could not process the request. Please try again later.',
     },
   },
+  // Storefront page /shop/:shopId (screens/shop)
+  shopPage: {
+    tabsLabel: 'Shop sections',
+    tabs: { home: 'Shop home', all: 'All products', bestSeller: 'Best sellers' },
+    stats: {
+      products: 'Products',
+      sold: 'Sold',
+      rating: 'Rating',
+      ratingValue: '{rating} ★ ({count} reviews)',
+      onSale: 'On sale',
+      joined: 'Joined',
+      categories: 'Categories',
+    },
+    share: 'Share',
+    copied: 'Copied',
+    linkCopied: 'Shop link copied.',
+    sections: {
+      suggested: 'Recommended for you',
+      categories: 'Shop categories',
+      sale: 'On sale',
+      newest: 'New arrivals',
+    },
+    viewAll: 'View all',
+    searchInShop: 'Search this shop',
+    noMatch: 'No products match “{query}”.',
+    sort: { newest: 'Newest', bestSelling: 'Best selling', priceAsc: 'Price: low to high', priceDesc: 'Price: high to low' },
+  },
   notice: {
     success: 'Success',
     info: 'Info',
