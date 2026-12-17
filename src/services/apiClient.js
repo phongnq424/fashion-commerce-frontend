@@ -100,7 +100,7 @@ export async function apiRequest(
     const execute = async (accessToken) => {
         const requestHeaders = new Headers(headers);
         requestHeaders.set('Accept', accept);
-        if (body !== undefined) requestHeaders.set('Content-Type', 'application/json');
+        if (body !== undefined && !(body instanceof FormData)) requestHeaders.set('Content-Type', 'application/json');
         if (auth && accessToken) requestHeaders.set('Authorization', `Bearer ${accessToken}`);
 
         try {
@@ -108,7 +108,7 @@ export async function apiRequest(
                 ...options,
                 method,
                 headers: requestHeaders,
-                body: body === undefined ? undefined : JSON.stringify(body),
+                body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
             });
         } catch (cause) {
             throw new ApiError(

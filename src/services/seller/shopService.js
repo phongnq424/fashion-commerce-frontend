@@ -20,6 +20,12 @@ export function getShop(shopId) {
   return apiClient.get(`/shops/${enc(shopId)}`);
 }
 
+export function uploadShopImage(shopId, kind, file) {
+  const body = new FormData();
+  body.append('file', file);
+  return apiClient.post(`/shops/${enc(shopId)}/images/${enc(kind)}`, body);
+}
+
 // Chỉ gửi các trường có giá trị (PATCH)
 export function updateShop(shopId, request) {
   const body = Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined));

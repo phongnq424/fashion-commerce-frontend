@@ -5,11 +5,7 @@ import { readAuthSession } from '../authSession';
 // Vai trò trong shop (bảng roles, scope SHOP). Tên hiển thị: i18n seller.roles.<code>
 export const SHOP_ROLES = [
   { code: 'SHOP_OWNER', name: 'Chủ shop', description: 'Toàn quyền với shop' },
-  { code: 'SHOP_MANAGER', name: 'Quản lý shop', description: 'Quản lý sản phẩm, đơn hàng, voucher, báo cáo' },
-  { code: 'SHOP_CATALOG', name: 'Nhân viên sản phẩm', description: 'Thêm, sửa sản phẩm và xem tồn kho' },
-  { code: 'SHOP_ORDERS', name: 'Nhân viên đơn hàng', description: 'Xử lý, giao đơn' },
-  { code: 'SHOP_SUPPORT', name: 'Nhân viên CSKH', description: 'Trả hàng và trả lời đánh giá' },
-  { code: 'SHOP_FINANCE', name: 'Nhân viên tài chính', description: 'Xem doanh số và báo cáo tài chính' },
+  { code: 'SHOP_STAFF', name: 'Nhân viên shop', description: 'Vận hành sản phẩm, tồn kho, đơn hàng và hỗ trợ khách' },
 ];
 
 // Mã hãng vận chuyển khi giao hàng (Backend nhận mã [A-Za-z0-9._-]+, giao thủ công + nhập mã vận đơn).

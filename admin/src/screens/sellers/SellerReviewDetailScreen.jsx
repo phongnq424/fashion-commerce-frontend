@@ -4,13 +4,34 @@ import Button from '@shared/components/common/Button';
 import Icon from '@shared/components/common/Icon';
 import StatusBadge from '@shared/components/common/StatusBadge';
 import { useLanguage } from '@shared/hooks/useLanguage';
-import { decideOnboarding, getOnboarding } from '../../services/platformService';
+import { decideOnboarding, getOnboarding, getOnboardingDocumentUrl } from '../../services/platformService';
 import { formatDateTime, statusTone } from '@shared/utils/status';
 import AdminPage from '../components/AdminPage';
 import { ListState, ReasonDialog, useErrorText } from '../components/AdminParts';
 
 const isUrl = (value) => typeof value === 'string' && /^https?:\/\//i.test(value);
-const DocLink = ({ value }) => (isUrl(value) ? <a href={value} target="_blank" rel="noreferrer" className="account-link">{value}</a> : value || '—');
+function DocLink({ value, onboardingId, kind }) {
+  const [error, setError] = useState('');
+  if (!value) return '—';
+  if (isUrl(value)) return <a href={value} target="_blank" rel="noreferrer" className="account-link">Xem tài liệu</a>;
+  const open = async () => {
+    const tab = window.open('', '_blank');
+    setError('');
+    try {
+      const result = await getOnboardingDocumentUrl(onboardingId, kind);
+      if (tab) {
+        tab.opener = null;
+        tab.location = result.url;
+      } else {
+        setError('Trình duyệt đã chặn cửa sổ mới.');
+      }
+    } catch (cause) {
+      tab?.close();
+      setError(cause?.message || 'Không thể mở tài liệu.');
+    }
+  };
+  return <><button type="button" className="account-link" onClick={open}>Xem tài liệu</button>{error && <span role="alert">{error}</span>}</>;
+}
 
 function Rows({ rows }) {
   return (
@@ -119,7 +140,7 @@ function SellerReviewDetailScreen({ onNotify }) {
               [t('seller.fields.registrationNumber'), tax.businessRegistrationNumber],
               [t('seller.fields.invoiceEmail'), tax.invoiceEmail],
               [t('seller.fields.registeredAddress'), [address.addressDetail, address.wardName, address.provinceName].filter(Boolean).join(', ')],
-              [t('market.admin.sellerReviews.document'), <DocLink key="doc" value={tax.registrationDocumentKey} />],
+              [t('market.admin.sellerReviews.document'), <DocLink key="doc" value={tax.registrationDocumentKey} onboardingId={onboardingId} kind="registration" />],
             ]} />
           ) : <p className="account-muted">—</p>}
         </section>
@@ -129,9 +150,9 @@ function SellerReviewDetailScreen({ onNotify }) {
             <Rows rows={[
               [t('seller.fields.legalName'), identity.legalName],
               [t('market.admin.sellerReviews.last4'), identity.documentNumberLast4],
-              [t('market.admin.sellerReviews.front'), <DocLink key="f" value={identity.frontDocumentKey} />],
-              [t('market.admin.sellerReviews.back'), <DocLink key="b" value={identity.backDocumentKey} />],
-              [t('market.admin.sellerReviews.selfie'), <DocLink key="s" value={identity.selfieDocumentKey} />],
+              [t('market.admin.sellerReviews.front'), <DocLink key="f" value={identity.frontDocumentKey} onboardingId={onboardingId} kind="front" />],
+              [t('market.admin.sellerReviews.back'), <DocLink key="b" value={identity.backDocumentKey} onboardingId={onboardingId} kind="back" />],
+              [t('market.admin.sellerReviews.selfie'), <DocLink key="s" value={identity.selfieDocumentKey} onboardingId={onboardingId} kind="selfie" />],
             ]} />
           ) : <p className="account-muted">—</p>}
           <p className="account-muted">{t('market.admin.sellerReviews.policies')}: {(row.acceptedPolicyVersions ?? []).join(', ') || '—'}</p>

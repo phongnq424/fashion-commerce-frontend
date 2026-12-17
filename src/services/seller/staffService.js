@@ -11,7 +11,7 @@ import { enc, SHOP_ROLES } from './constants';
 //   DELETE /shops/{shopId}/members/me                   -> 204 (tự rời shop)
 //   GET    /shop-invitations                            -> InvitationResponse[]
 //   POST   /shop-invitations/{memberId}/accept|decline
-//   POST   /shops/{shopId}/ownership-transfers          { newOwnerUserId, keepPreviousOwnerAsManager }
+//   POST   /shops/{shopId}/ownership-transfers          { newOwnerUserId, keepPreviousOwnerAsStaff }
 //   GET    /shops/{shopId}/ownership-transfers          -> OwnershipTransferResponse[]
 //   GET    /shop-ownership-transfers                    -> chuyển nhượng gửi TỚI tôi
 //   POST   /shop-ownership-transfers/{id}/accept|reject ; DELETE /shop-ownership-transfers/{id} (hủy)
@@ -57,10 +57,10 @@ export function declineInvitation(memberId) {
 }
 
 // ----- Chuyển quyền sở hữu -----
-export function createOwnershipTransfer(shopId, { newOwnerUserId, keepPreviousOwnerAsManager }) {
+export function createOwnershipTransfer(shopId, { newOwnerUserId, keepPreviousOwnerAsStaff }) {
   return apiClient.post(`/shops/${enc(shopId)}/ownership-transfers`, {
     newOwnerUserId,
-    keepPreviousOwnerAsManager: Boolean(keepPreviousOwnerAsManager),
+    keepPreviousOwnerAsStaff: Boolean(keepPreviousOwnerAsStaff),
   });
 }
 

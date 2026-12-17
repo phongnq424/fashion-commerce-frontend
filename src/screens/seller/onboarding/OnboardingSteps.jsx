@@ -6,7 +6,7 @@ import FieldSelect from '../../../components/common/FieldSelect';
 import Textarea from '../../../components/common/Textarea';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { getProvinces } from '../../../services/locationService';
-import { BUSINESS_TYPES } from '../../../services/seller/onboardingService';
+import { BUSINESS_TYPES, getOnboardingDocumentUrl, uploadApplicantShopImage, uploadOnboardingDocument } from '../../../services/seller/onboardingService';
 
 // =====================================================================
 // 6 BƯỚC ĐĂNG KÝ BÁN HÀNG. Mỗi bước: form riêng, bấm "Lưu & tiếp tục" -> onSave(dữ liệu đúng dạng request backend).
@@ -54,12 +54,55 @@ function StepFooter({ saving, onBack, label }) {
 }
 
 // Ô nhập link ảnh + ảnh xem trước (chưa có API upload)
-function ImageField({ label, hint, value, onChange, error, ratio = 'square', required = false }) {
+function ImageField({ label, hint, value, onChange, error, ratio = 'square', required = false, upload, previewUrl, loadPreview }) {
+  const [preview, setPreview] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  useEffect(() => () => { if (preview.startsWith('blob:')) globalThis.URL.revokeObjectURL(preview); }, [preview]);
+  const select = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    event.target.value = '';
+    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setUploadError('Chỉ hỗ trợ ảnh JPG/PNG tối đa 5 MB.');
+      return;
+    }
+    setBusy(true);
+    setUploadError('');
+    try {
+      const result = await upload(file);
+      onChange(result.storageKey);
+      setPreview(result.url || globalThis.URL.createObjectURL(file));
+    } catch (cause) {
+      setUploadError(cause?.message || 'Không thể tải ảnh lên.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const src = preview || previewUrl || (URL.test(value ?? '') ? value : '');
+  const viewSaved = async () => {
+    setBusy(true);
+    setUploadError('');
+    try {
+      const result = await loadPreview();
+      setPreview(result.url);
+    } catch (cause) {
+      setUploadError(cause?.message || 'Không thể mở ảnh.');
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="image-field">
-      <Input label={label} hint={hint} required={required} value={value} onChange={(e) => onChange(e.target.value)} error={error} placeholder="https://..." />
+      <label className="field">
+        <span className="field__label">{label}{required && <span className="field__required"> *</span>}</span>
+        <input type="file" accept="image/jpeg,image/png" onChange={select} disabled={busy} />
+        <span className="account-muted">{busy ? 'Đang tải lên…' : value ? 'Đã chọn ảnh. Chọn file khác để thay.' : hint || 'JPG/PNG, tối đa 5 MB'}</span>
+        {loadPreview && value && <button type="button" disabled={busy} onClick={viewSaved}>Xem ảnh đã lưu</button>}
+        {(error || uploadError) && <span className="field__error">{error || uploadError}</span>}
+      </label>
       <span className={`image-field__preview image-field__preview--${ratio}`}>
-        {URL.test(value ?? '') ? <img src={value} alt="" /> : <Icon name="image" size={22} />}
+        {src ? <img src={src} alt="" /> : <Icon name="image" size={22} />}
       </span>
     </div>
   );
@@ -88,8 +131,8 @@ export function ShopStep({ onboarding, saving, onSave }) {
     if (!form.name.trim()) next.name = t('seller.errors.required');
     if (!EMAIL.test(form.email.trim())) next.email = t('seller.errors.email');
     if (!PHONE.test(clean(form.phone))) next.phone = t('seller.errors.phone');
-    if (form.avatarKey && !URL.test(form.avatarKey)) next.avatarKey = t('seller.errors.url');
-    if (form.coverKey && !URL.test(form.coverKey)) next.coverKey = t('seller.errors.url');
+    if (form.avatarKey && !URL.test(form.avatarKey) && !form.avatarKey.startsWith('cld:public:')) next.avatarKey = t('seller.errors.url');
+    if (form.coverKey && !URL.test(form.coverKey) && !form.coverKey.startsWith('cld:public:')) next.coverKey = t('seller.errors.url');
     setErrors(next);
     if (Object.keys(next).length === 0) onSave({ ...form, phone: clean(form.phone) });
   };
@@ -103,8 +146,8 @@ export function ShopStep({ onboarding, saving, onSave }) {
         <Input required label={t('seller.fields.phone')} inputMode="tel" value={form.phone} onChange={(e) => set('phone')(e.target.value)} error={errors.phone} />
       </div>
       <div className="seller-form__row">
-        <ImageField label={t('seller.fields.avatar')} hint={t('seller.fields.imageHint')} value={form.avatarKey} onChange={set('avatarKey')} error={errors.avatarKey} />
-        <ImageField label={t('seller.fields.cover')} hint={t('seller.fields.imageHint')} value={form.coverKey} onChange={set('coverKey')} error={errors.coverKey} ratio="wide" />
+        <ImageField label={t('seller.fields.avatar')} hint={t('seller.fields.imageHint')} value={form.avatarKey} onChange={set('avatarKey')} error={errors.avatarKey} previewUrl={shop?.avatarUrl} upload={(file) => uploadApplicantShopImage('logo', file)} />
+        <ImageField label={t('seller.fields.cover')} hint={t('seller.fields.imageHint')} value={form.coverKey} onChange={set('coverKey')} error={errors.coverKey} ratio="wide" previewUrl={shop?.coverUrl} upload={(file) => uploadApplicantShopImage('banner', file)} />
       </div>
       <Textarea label={t('seller.fields.description')} value={form.description} maxLength={5000} rows={4} onChange={(e) => set('description')(e.target.value)} />
       <StepFooter saving={saving} />
@@ -317,7 +360,7 @@ export function TaxStep({ onboarding, saving, onSave, onBack }) {
             <Input required label={t('seller.fields.issuedDate')} type="date" value={form.issuedDate} onChange={(e) => set('issuedDate')(e.target.value)} error={errors.issuedDate} />
             <Input required label={t('seller.fields.issuedBy')} value={form.issuedBy} onChange={(e) => set('issuedBy')(e.target.value)} error={errors.issuedBy} />
           </div>
-          <ImageField required label={t('seller.fields.registrationDocument')} hint={t('seller.fields.imageHint')} value={form.registrationDocumentKey} onChange={set('registrationDocumentKey')} error={errors.registrationDocumentKey} ratio="wide" />
+          <ImageField required label={t('seller.fields.registrationDocument')} hint={t('seller.fields.imageHint')} value={form.registrationDocumentKey} onChange={set('registrationDocumentKey')} error={errors.registrationDocumentKey} ratio="wide" upload={(file) => uploadOnboardingDocument(onboarding.id, 'registration', file)} loadPreview={() => getOnboardingDocumentUrl(onboarding.id, 'registration')} />
         </>
       )}
       <h3 className="wizard__section-title">{t('seller.fields.registeredAddress')}</h3>
@@ -362,7 +405,7 @@ export function IdentityStep({ onboarding, saving, onSave, onBack }) {
     if (!form.legalName.trim()) next.legalName = t('seller.errors.required');
     if (!/^[0-9]{4}$/.test(form.documentNumberLast4)) next.documentNumberLast4 = t('seller.errors.last4');
     ['frontDocumentKey', 'backDocumentKey', 'selfieDocumentKey'].forEach((key) => {
-      if (!URL.test(form[key])) next[key] = t('seller.errors.url');
+      if (!form[key]?.startsWith('cld:private:')) next[key] = t('seller.errors.required');
     });
     setErrors(next);
     if (Object.keys(next).length === 0) onSave({ ...form, legalName: form.legalName.trim() });
@@ -391,9 +434,9 @@ export function IdentityStep({ onboarding, saving, onSave, onBack }) {
       <h3 className="wizard__section-title">{t('market.onboarding.idImages')}</h3>
       {/* Mỗi ảnh 1 hàng: ô link + khung xem trước CÙNG kích thước, cao bằng ô nhập -> 3 hàng thẳng nhau */}
       <div className="image-field-list">
-        <ImageField required label={t('seller.fields.idFront')} value={form.frontDocumentKey} onChange={set('frontDocumentKey')} error={errors.frontDocumentKey} ratio="card" />
-        <ImageField required label={t('seller.fields.idBack')} value={form.backDocumentKey} onChange={set('backDocumentKey')} error={errors.backDocumentKey} ratio="card" />
-        <ImageField required label={t('seller.fields.selfie')} value={form.selfieDocumentKey} onChange={set('selfieDocumentKey')} error={errors.selfieDocumentKey} ratio="card" />
+        <ImageField required label={t('seller.fields.idFront')} value={form.frontDocumentKey} onChange={set('frontDocumentKey')} error={errors.frontDocumentKey} ratio="card" upload={(file) => uploadOnboardingDocument(onboarding.id, 'front', file)} loadPreview={() => getOnboardingDocumentUrl(onboarding.id, 'front')} />
+        <ImageField required label={t('seller.fields.idBack')} value={form.backDocumentKey} onChange={set('backDocumentKey')} error={errors.backDocumentKey} ratio="card" upload={(file) => uploadOnboardingDocument(onboarding.id, 'back', file)} loadPreview={() => getOnboardingDocumentUrl(onboarding.id, 'back')} />
+        <ImageField required label={t('seller.fields.selfie')} value={form.selfieDocumentKey} onChange={set('selfieDocumentKey')} error={errors.selfieDocumentKey} ratio="card" upload={(file) => uploadOnboardingDocument(onboarding.id, 'selfie', file)} loadPreview={() => getOnboardingDocumentUrl(onboarding.id, 'selfie')} />
       </div>
       <StepFooter saving={saving} onBack={onBack} />
     </form>

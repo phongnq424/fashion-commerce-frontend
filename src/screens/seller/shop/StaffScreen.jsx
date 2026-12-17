@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import Dialog from '../../../components/common/Dialog';
 import Icon from '../../../components/common/Icon';
@@ -8,7 +7,7 @@ import StatusBadge from '../../../components/common/StatusBadge';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
-import { ASSIGNABLE_ROLES, getMembers, inviteMember, leaveShop, removeMember, updateMemberRoles } from '../../../services/seller/staffService';
+import { ASSIGNABLE_ROLES, getMembers, inviteMember, removeMember } from '../../../services/seller/staffService';
 import { formatDateTime, statusTone } from '../../../utils/status';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
@@ -21,41 +20,15 @@ const ERROR_KEYS = {
   SHOP_MEMBER_EXISTS: 'seller.staff.errors.exists',
   SHOP_ROLE_INVALID: 'seller.staff.errors.roles',
   SHOP_OWNER_ROLE_LOCKED: 'seller.staff.errors.ownerLocked',
-  SHOP_OWNER_CANNOT_LEAVE: 'seller.staff.errors.ownerLeave',
 };
-
-// Danh sách vai trò có mô tả (chọn nhiều)
-function RolePicker({ value, onChange }) {
-  const { t } = useLanguage();
-  return (
-    <fieldset className="check-cards">
-      <legend className="field__label">{t('seller.staff.roles')}</legend>
-      {ASSIGNABLE_ROLES.map((role) => (
-        <label key={role.code} className="check-card">
-          <input
-            type="checkbox"
-            checked={value.includes(role.code)}
-            onChange={() => onChange(value.includes(role.code) ? value.filter((c) => c !== role.code) : [...value, role.code])}
-          />
-          <span className="check-card__text">
-            <strong>{t(`seller.roles.${role.code}`)}</strong>
-            <span className="account-muted">{t(`seller.roleHints.${role.code}`)}</span>
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  );
-}
 
 function StaffTable({ shopId, onNotify }) {
   const { t, language } = useLanguage();
-  const navigate = useNavigate();
   const { user } = useAuth();
-  const { isOwner, refreshShops, can } = useSeller();
+  const { can } = useSeller();
   const [members, setMembers] = useState([]);
-  const [dialog, setDialog] = useState(null); // { type: invite|roles|remove|leave, member }
+  const [dialog, setDialog] = useState(null); // { type: invite|remove, member }
   const [email, setEmail] = useState('');
-  const [roles, setRoles] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -69,7 +42,6 @@ function StaffTable({ shopId, onNotify }) {
   const open = (type, member = null) => {
     setDialog({ type, member });
     setEmail('');
-    setRoles(member ? member.roles : ['SHOP_ORDERS']);
   };
 
   const run = async (action, successKey) => {
@@ -92,19 +64,13 @@ function StaffTable({ shopId, onNotify }) {
     const { type, member } = dialog;
     if (type === 'invite') {
       if (!EMAIL.test(email.trim())) return onNotify?.('warning', t('seller.errors.email'));
-      if (await run(() => inviteMember(shopId, { email, roles }), 'seller.staff.toast.invited')) load();
+      if (await run(() => inviteMember(shopId, { email, roles: ['SHOP_STAFF'] }), 'seller.staff.toast.invited')) load();
     }
-    if (type === 'roles' && (await run(() => updateMemberRoles(shopId, member.memberId, roles), 'seller.staff.toast.rolesUpdated'))) load();
     if (type === 'remove' && (await run(() => removeMember(shopId, member.memberId), 'seller.staff.toast.removed'))) load();
-    if (type === 'leave' && (await run(() => leaveShop(shopId), 'seller.staff.toast.left'))) {
-      await refreshShops();
-      navigate('/seller');
-    }
     return undefined;
   };
 
   const me = (member) => member.email.toLowerCase() === user?.email?.toLowerCase();
-  const needsRoles = dialog && ['invite', 'roles'].includes(dialog.type);
 
   return (
     <>
@@ -112,11 +78,6 @@ function StaffTable({ shopId, onNotify }) {
         <div className="seller-toolbar">
           <h2 className="account-card__title">{t('seller.staff.listTitle', { count: members.length })}</h2>
           <div className="seller-toolbar__count staff-actions">
-            {!isOwner && (
-              <Button variant="outline" size="sm" className="btn--danger-outline" onClick={() => open('leave')}>
-                {t('seller.staff.leave')}
-              </Button>
-            )}
             <Button size="sm" disabled={!can('shop.staff.invite')} onClick={() => open('invite')}>
               + {t('seller.staff.invite')}
             </Button>
@@ -166,9 +127,6 @@ function StaffTable({ shopId, onNotify }) {
                     <td className="actions">
                       {!owner && !me(member) && (
                         <>
-                          <button type="button" className="text-btn" disabled={!can('shop.staff.roles.manage')} onClick={() => open('roles', member)}>
-                            {t('seller.staff.changeRoles')}
-                          </button>
                           <button type="button" className="text-btn text-btn--danger" disabled={!can('shop.staff.remove')} onClick={() => open('remove', member)}>
                             {member.status === 'INVITED' ? t('seller.staff.revoke') : t('seller.staff.remove')}
                           </button>
@@ -201,24 +159,24 @@ function StaffTable({ shopId, onNotify }) {
       <Dialog
         open={dialog !== null}
         onClose={() => setDialog(null)}
-        size={needsRoles ? 'md' : 'sm'}
+        size={dialog?.type === 'invite' ? 'md' : 'sm'}
         title={dialog ? t(`seller.staff.dialogs.${dialog.type}`, { name: dialog.member?.displayName ?? '' }) : ''}
-        description={dialog?.type === 'leave' ? t('seller.staff.leaveText') : dialog?.type === 'remove' ? t('seller.staff.removeText') : undefined}
+        description={dialog?.type === 'remove' ? t('seller.staff.removeText') : undefined}
         footer={
           <>
             <Button variant="ghost" onClick={() => setDialog(null)}>
               {t('common.cancel')}
             </Button>
-            <Button className={['remove', 'leave'].includes(dialog?.type) ? 'btn--danger' : ''} disabled={busy || (needsRoles && roles.length === 0)} onClick={submit}>
+            <Button className={dialog?.type === 'remove' ? 'btn--danger' : ''} disabled={busy} onClick={submit}>
               {busy ? t('common.saving') : t(`seller.staff.confirm.${dialog?.type ?? 'invite'}`)}
             </Button>
           </>
         }
       >
-        {needsRoles && (
+        {dialog?.type === 'invite' && (
           <div className="seller-form">
-            {dialog.type === 'invite' && <Input label={t('seller.fields.email')} type="email" value={email} placeholder="nhanvien@gmail.com" hint={t('seller.staff.inviteHint')} onChange={(e) => setEmail(e.target.value)} />}
-            <RolePicker value={roles} onChange={setRoles} />
+            <Input label={t('seller.fields.email')} type="email" value={email} placeholder="nhanvien@gmail.com" hint={t('seller.staff.inviteHint')} onChange={(e) => setEmail(e.target.value)} />
+            <p className="account-muted">{t('seller.roleHints.SHOP_STAFF')}</p>
           </div>
         )}
       </Dialog>
@@ -228,7 +186,7 @@ function StaffTable({ shopId, onNotify }) {
 
 /**
  * /seller/staff — Nhân viên shop (GET /shops/{shopId}/members):
- * mời nhân viên bằng email + chọn vai trò • đổi vai trò • xoá / thu hồi lời mời • tự rời shop (nếu không phải chủ).
+ * mời nhân viên bằng email và xoá / thu hồi lời mời; nhân viên tự rời shop ở danh sách shop.
  */
 function StaffScreen({ onNotify }) {
   const { t } = useLanguage();

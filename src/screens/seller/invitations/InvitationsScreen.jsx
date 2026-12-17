@@ -123,7 +123,7 @@ function InvitationsScreen({ onNotify }) {
                 <div className="invite-item__text">
                   <p>{t('seller.invitations.transferText', { name: tr.fromOwnerName ?? '—', shop: tr.shopName })}</p>
                   <span className="cell-sub">
-                    {tr.keepPreviousOwnerAsManager ? t('seller.invitations.keepsManager') : t('seller.invitations.leaves')} ·{' '}
+                    {tr.keepPreviousOwnerAsStaff ? t('seller.invitations.keepsManager') : t('seller.invitations.leaves')} ·{' '}
                     {t('seller.invitations.expires', { date: formatDateTime(tr.expiresAt, language) })}
                   </span>
                 </div>

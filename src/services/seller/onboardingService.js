@@ -36,6 +36,22 @@ export function startOnboarding(request) {
   return apiClient.post('/seller/onboarding', toShopProfile(request));
 }
 
+export function uploadApplicantShopImage(kind, file) {
+  const body = new FormData();
+  body.append('file', file);
+  return apiClient.post(`/seller/onboarding/shop-images/${enc(kind)}`, body);
+}
+
+export function uploadOnboardingDocument(onboardingId, kind, file) {
+  const body = new FormData();
+  body.append('file', file);
+  return apiClient.post(`${base(onboardingId)}/documents/${enc(kind)}`, body);
+}
+
+export function getOnboardingDocumentUrl(onboardingId, kind) {
+  return apiClient.get(`${base(onboardingId)}/documents/${enc(kind)}/url`);
+}
+
 // Chưa có hồ sơ -> null (Backend trả 404)
 export async function getMyOnboarding() {
   try {

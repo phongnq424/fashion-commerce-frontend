@@ -1,30 +1,37 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from '../../../../components/common/Icon';
-import { useLanguage } from '../../../../hooks/useLanguage';
 
-/**
- * Thêm ảnh bằng ĐƯỜNG LINK (backend chưa có API upload — contract cho phép gửi URL http/https
- * vào các field *Key, ví dụ ảnh đã tải lên Cloudinary).
- * - value: string[]   - onChange(string[])   - max: số ảnh tối đa (backend: 8)
- */
-function ImageUrlField({ label, hint, value, onChange, max = 8 }) {
-  const { t } = useLanguage();
-  const [draft, setDraft] = useState('');
+function ImageUrlField({ label, value, onChange, upload, urls = [], max = 8 }) {
+  const [previews, setPreviews] = useState({});
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const blobUrls = useRef([]);
 
-  const add = () => {
-    const url = draft.trim();
-    if (!/^https?:\/\/\S+$/i.test(url)) {
-      setError(t('reviewForm.imageInvalid'));
+  useEffect(() => () => {
+    blobUrls.current.forEach((url) => globalThis.URL.revokeObjectURL(url));
+  }, []);
+
+  const add = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    event.target.value = '';
+    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError('Chỉ hỗ trợ ảnh JPG/PNG tối đa 5 MB.');
       return;
     }
-    if (value.includes(url)) {
-      setDraft('');
-      return;
-    }
-    onChange([...value, url]);
-    setDraft('');
+    setBusy(true);
     setError('');
+    try {
+      const result = await upload(file);
+      const url = result.url || globalThis.URL.createObjectURL(file);
+      if (url.startsWith('blob:')) blobUrls.current.push(url);
+      setPreviews((old) => ({ ...old, [result.storageKey]: url }));
+      onChange([...value, result.storageKey]);
+    } catch (cause) {
+      setError(cause?.message || 'Không thể tải ảnh lên.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -32,51 +39,24 @@ function ImageUrlField({ label, hint, value, onChange, max = 8 }) {
       <span className="field__label">{label}</span>
       {value.length > 0 && (
         <ul className="image-urls">
-          {value.map((url) => (
-            <li key={url} className="image-urls__item">
-              <img src={url} alt="" />
-              <button
-                type="button"
-                className="image-urls__remove"
-                aria-label={t('reviewForm.removeImage')}
-                onClick={() => onChange(value.filter((item) => item !== url))}
-              >
-                <Icon name="close" size={14} />
-              </button>
-            </li>
-          ))}
+          {value.map((key, index) => {
+            const src = previews[key] || urls[index] || (/^https?:\/\//i.test(key) ? key : '');
+            return (
+              <li key={key} className="image-urls__item">
+                {src ? <img src={src} alt="" /> : <Icon name="image" size={18} />}
+                <button type="button" className="image-urls__remove" aria-label="Xóa ảnh"
+                  onClick={() => onChange(value.filter((item) => item !== key))}>
+                  <Icon name="close" size={14} />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
-      {value.length < max && (
-        <div className="image-urls__add">
-          <input
-            type="url"
-            className="field__input"
-            value={draft}
-            placeholder="https://..."
-            aria-label={label}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                add();
-              }
-            }}
-          />
-          <button type="button" className="btn btn--outline btn--md" onClick={add}>
-            <Icon name="image" size={18} />
-            {t('reviewForm.addImage')}
-          </button>
-        </div>
-      )}
-      {error ? (
-        <p className="field__error" role="alert">
-          <Icon name="alert" size={16} />
-          {error}
-        </p>
-      ) : (
-        <p className="field__hint">{hint ?? t('reviewForm.imageHint', { max })}</p>
-      )}
+      {value.length < max && <input type="file" accept="image/jpeg,image/png" onChange={add} disabled={busy} aria-label={label} />}
+      <p className={error ? 'field__error' : 'field__hint'} role={error ? 'alert' : undefined}>
+        {error || (busy ? 'Đang tải lên…' : `JPG/PNG, tối đa 5 MB mỗi ảnh; tối đa ${max} ảnh.`)}
+      </p>
     </div>
   );
 }

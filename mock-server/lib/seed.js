@@ -208,11 +208,11 @@ export function buildSeed() {
   const users = [admin, moderator, support, customer, seller, lam, denim, may, staff, applicant, violator, mai, tuan];
 
   const shop1 = shop('trendylab', seller, 'TrendyLab Official', { description: 'Thời trang basic, local brand chính hãng.', age: 80 });
-  shop1.members.push({ memberId: stableUuid('member:trendylab:staff'), userId: staff.id, email: staff.email, displayName: staff.displayName, status: 'ACTIVE', invitedBy: seller.id, joinedAt: daysAgo(20), createdAt: daysAgo(21), roles: ['SHOP_ORDERS'] });
+  shop1.members.push({ memberId: stableUuid('member:trendylab:staff'), userId: staff.id, email: staff.email, displayName: staff.displayName, status: 'ACTIVE', invitedBy: seller.id, joinedAt: daysAgo(20), createdAt: daysAgo(21), roles: ['SHOP_STAFF'] });
   const shop2 = shop('lam', lam, 'Lam Studio', { description: 'Đầm váy thiết kế, may đo tại Hà Nội.', age: 45, phone: '0987654321', address: '25 Hàng Bông' });
   shop2.pickupAddress = { ...shop2.pickupAddress, ward: 'Phường Hàng Trống', district: 'Quận Hoàn Kiếm', province: 'Hà Nội', provinceCode: '01' };
   // seller@ cũng là quản lý của Lam Studio -> demo 1 tài khoản nhiều shop (đổi shop ở góc trên)
-  shop2.members.push({ memberId: stableUuid('member:lam:seller'), userId: seller.id, email: seller.email, displayName: seller.displayName, status: 'ACTIVE', invitedBy: lam.id, joinedAt: daysAgo(30), createdAt: daysAgo(31), roles: ['SHOP_MANAGER'] });
+  shop2.members.push({ memberId: stableUuid('member:lam:seller'), userId: seller.id, email: seller.email, displayName: seller.displayName, status: 'ACTIVE', invitedBy: lam.id, joinedAt: daysAgo(30), createdAt: daysAgo(31), roles: ['SHOP_STAFF'] });
   const shop3 = shop('denim', denim, 'Bụi Denim', { description: 'Chuyên quần áo jean, wash thủ công tại Sài Gòn.', age: 70, phone: '0956789012', address: '102 Nguyễn Trãi' });
   const shop4 = shop('may', may, 'Mây Basic', { description: 'Đồ basic mặc hằng ngày, giá tốt.', age: 60, phone: '0967890123', address: '7 Trần Phú' });
   shop4.pickupAddress = { ...shop4.pickupAddress, ward: 'Phường Hải Châu 1', district: 'Quận Hải Châu', province: 'Đà Nẵng', provinceCode: '48' };
@@ -533,7 +533,7 @@ export function buildSeed() {
 
 // Danh sách tài khoản demo cho thanh DEMO (GET /api/v1/__mock/accounts — route riêng của BE giả)
 const PLATFORM_ROLE_TEXT = { PLATFORM_ADMIN: 'Quản trị sàn (toàn quyền)', PLATFORM_MODERATOR: 'Kiểm duyệt sàn', PLATFORM_SUPPORT: 'Hỗ trợ khách hàng' };
-const SHOP_ROLE_TEXT = { SHOP_OWNER: 'Chủ shop', SHOP_MANAGER: 'Quản lý', SHOP_CATALOG: 'NV sản phẩm', SHOP_ORDERS: 'NV đơn hàng', SHOP_SUPPORT: 'NV CSKH', SHOP_FINANCE: 'NV tài chính' };
+const SHOP_ROLE_TEXT = { SHOP_OWNER: 'Chủ shop', SHOP_STAFF: 'Nhân viên shop' };
 const DEMO_ORDER = ['khach', 'seller', 'lam', 'denim', 'may', 'nhanvien', 'moi', 'vipham', 'admin', 'kiemduyet', 'hotro'];
 
 export function describeDemoAccounts(db) {

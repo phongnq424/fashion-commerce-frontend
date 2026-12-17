@@ -15,7 +15,7 @@ import { enc, fetchAllSlices, MAX_PAGE } from './constants';
 //   POST   .../{id}/images ; DELETE .../images/{imageId}?expectedVersion= ; PUT .../images/order ; PUT .../images/{imageId}/primary
 //   PUT    /shops/{shopId}/products/variants/{variantId}/inventory   InventoryRequest (không cần version)
 // Mọi thao tác (trừ tồn kho) phải gửi version mới nhất, sai -> 409 PRODUCT_VERSION_CONFLICT.
-// Chưa có API upload: ảnh gửi bằng đường link trong storageKey.
+// Ảnh mới được tải lên bucket private qua backend; URL cũ vẫn đọc được.
 // =====================================================================
 
 export const PRODUCT_STATUSES = ['DRAFT', 'ACTIVE', 'HIDDEN', 'ARCHIVED', 'REMOVED'];
@@ -88,6 +88,16 @@ export function addImage(shopId, productId, { expectedVersion, storageKey, altTe
     primary: Boolean(primary),
     variantId,
   });
+}
+
+export function uploadProductImage(shopId, productId, file, { expectedVersion, altText, primary = false, sortOrder = 0 }) {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('expectedVersion', String(expectedVersion));
+  form.append('altText', altText || '');
+  form.append('primary', String(primary));
+  form.append('sortOrder', String(sortOrder));
+  return apiClient.post(`${one(shopId, productId)}/images/upload`, form);
 }
 
 export function deleteImage(shopId, productId, imageId, expectedVersion) {

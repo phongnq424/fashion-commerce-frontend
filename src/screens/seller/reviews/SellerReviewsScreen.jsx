@@ -120,6 +120,11 @@ function ReviewList({ shopId, onNotify }) {
                 </p>
                 {review.title && <p className="review-item__title">{review.title}</p>}
                 {review.body && <p className="review-item__text">{review.body}</p>}
+                {review.mediaUrls?.length > 0 && <ul className="image-urls">
+                  {review.mediaUrls.filter(Boolean).map((url) => <li key={url} className="image-urls__item">
+                    <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Ảnh đánh giá" /></a>
+                  </li>)}
+                </ul>}
 
                 {review.sellerReply && editing !== review.id && (
                   <div className="review-item__reply">

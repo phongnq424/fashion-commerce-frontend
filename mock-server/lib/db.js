@@ -12,7 +12,7 @@ import { buildSeed } from './seed.js';
 
 const DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.data');
 const DATA_FILE = path.join(DATA_DIR, 'db.json');
-const VERSION = 6; // tăng số này khi đổi cấu trúc seed -> dữ liệu cũ tự được tạo lại
+const VERSION = 7; // tăng số này khi đổi cấu trúc seed -> dữ liệu cũ tự được tạo lại
 
 let cache = null;
 

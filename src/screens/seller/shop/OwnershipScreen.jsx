@@ -147,7 +147,7 @@ function Ownership({ shopId, onNotify }) {
               {transfers.map((tr) => (
                 <tr key={tr.id}>
                   <td>{tr.toUserName ?? nameOf(tr.toUserId)}</td>
-                  <td>{tr.keepPreviousOwnerAsManager ? t('seller.ownership.yes') : t('seller.ownership.no')}</td>
+                  <td>{tr.keepPreviousOwnerAsStaff ? t('seller.ownership.yes') : t('seller.ownership.no')}</td>
                   <td>
                     <StatusBadge tone={statusTone(tr.status)}>{t(`seller.transferStatus.${tr.status}`)}</StatusBadge>
                   </td>
@@ -185,7 +185,7 @@ function Ownership({ shopId, onNotify }) {
             <Button variant="ghost" onClick={() => setConfirm(false)}>
               {t('common.cancel')}
             </Button>
-            <Button className="btn--danger" disabled={busy} onClick={() => run(() => createOwnershipTransfer(shopId, { newOwnerUserId: target, keepPreviousOwnerAsManager: keep }), 'seller.ownership.sent')}>
+            <Button className="btn--danger" disabled={busy} onClick={() => run(() => createOwnershipTransfer(shopId, { newOwnerUserId: target, keepPreviousOwnerAsStaff: keep }), 'seller.ownership.sent')}>
               {t('seller.ownership.send')}
             </Button>
           </>
@@ -199,7 +199,7 @@ function Ownership({ shopId, onNotify }) {
 
 /**
  * /seller/ownership — Chuyển quyền sở hữu shop (chỉ chủ shop):
- * chọn 1 nhân viên đang hoạt động • giữ mình làm Quản lý hay rời shop • gửi yêu cầu (hết hạn sau 7 ngày) •
+ * chọn 1 nhân viên đang hoạt động • giữ mình làm Nhân viên shop hay rời shop • gửi yêu cầu (hết hạn sau 7 ngày) •
  * lịch sử chuyển nhượng + hủy yêu cầu đang chờ. Người nhận chấp nhận ở trang Lời mời.
  */
 function OwnershipScreen({ onNotify }) {

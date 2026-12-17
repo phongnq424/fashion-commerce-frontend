@@ -116,19 +116,11 @@ const adminVi = {
     },
     roles: {
       SHOP_OWNER: 'Chủ cửa hàng',
-      SHOP_MANAGER: 'Quản lý',
-      SHOP_CATALOG: 'Nhân viên sản phẩm',
-      SHOP_ORDERS: 'Nhân viên đơn hàng',
-      SHOP_SUPPORT: 'Nhân viên CSKH',
-      SHOP_FINANCE: 'Nhân viên tài chính',
+      SHOP_STAFF: 'Nhân viên shop',
     },
     roleHints: {
       SHOP_OWNER: 'Toàn quyền quản trị cửa hàng.',
-      SHOP_MANAGER: 'Quản lý sản phẩm, đơn hàng, nhân viên và cài đặt.',
-      SHOP_CATALOG: 'Thêm, sửa, đăng bán sản phẩm và tồn kho.',
-      SHOP_ORDERS: 'Xác nhận, đóng gói, giao đơn và thu hộ COD.',
-      SHOP_SUPPORT: 'Xử lý trả hàng và trả lời đánh giá.',
-      SHOP_FINANCE: 'Đối soát COD và hoàn tiền.',
+      SHOP_STAFF: 'Vận hành sản phẩm, tồn kho, đơn hàng và hỗ trợ khách.',
     },
     genders: {
       FEMALE: 'Nữ',
@@ -633,6 +625,8 @@ const adminVi = {
         password: 'Vui lòng nhập mật khẩu.',
         invalid: 'Email hoặc mật khẩu không đúng.',
         denied: 'Tài khoản này không có quyền vào trang quản trị.',
+        deniedWithRoles: 'Tài khoản {email} hiện có vai trò: {roles}. Cần vai trò nhân viên sàn để vào trang quản trị.',
+        unexpected: 'Không thể đăng nhập (mã lỗi: {code}).',
       },
     },
     pagination: {

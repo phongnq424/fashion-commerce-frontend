@@ -30,11 +30,7 @@ export function requireAdmin(ctx, roles = ['PLATFORM_ADMIN', 'PLATFORM_MODERATOR
 // Quyền theo vai trò trong shop (rút gọn từ bảng role_permissions của Backend)
 const SHOP_PERMS = {
   SHOP_OWNER: ['*'],
-  SHOP_MANAGER: ['profile', 'settings', 'catalog', 'inventory', 'orders', 'voucher', 'returns', 'reviews', 'sales', 'staff.read'],
-  SHOP_CATALOG: ['profile.read', 'catalog', 'inventory.read'],
-  SHOP_ORDERS: ['profile.read', 'inventory.read', 'orders'],
-  SHOP_SUPPORT: ['profile.read', 'orders.read', 'returns', 'reviews'],
-  SHOP_FINANCE: ['profile.read', 'orders.read', 'sales'],
+  SHOP_STAFF: ['profile.read', 'catalog', 'inventory', 'orders', 'voucher', 'returns', 'reviews'],
 };
 
 const allows = (roles, perm) =>
@@ -56,7 +52,7 @@ export function effectiveShopPermissions(roles) {
     'shop.staff.remove': 'staff.remove',
   };
   const codes = Object.entries(groups).filter(([, group]) => allows(roles, group)).map(([code]) => code);
-  if (roles.some((role) => ['SHOP_OWNER', 'SHOP_MANAGER', 'SHOP_ORDERS', 'SHOP_FINANCE'].includes(role))) codes.push('shop.cod.manage');
+  if (roles.some((role) => ['SHOP_OWNER', 'SHOP_STAFF'].includes(role))) codes.push('shop.cod.manage');
   return codes;
 }
 

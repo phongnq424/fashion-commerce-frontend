@@ -120,7 +120,8 @@ function MyShops() {
 
 export default function ShopDashboard() {
   const { t, language } = useLanguage();
-  const { shop, shopId } = useSeller();
+  const { shop, shopId, can } = useSeller();
+  const canViewSales = can('shop.sales.read');
   const periodState = usePeriod(30);
   const { range } = periodState;
   const [data, setData] = useState(null);
@@ -170,17 +171,19 @@ export default function ShopDashboard() {
   useEffect(() => {
     let active = true;
     setTop(null);
+    if (!canViewSales) return undefined;
     getTopProducts(shopId, { from: toInput(range.from), to: toInput(range.to) }, 5)
       .then((rows) => active && setTop(rows))
       .catch(() => active && setTop('forbidden'));
     return () => {
       active = false;
     };
-  }, [shopId, range]);
+  }, [shopId, range, canViewSales]);
 
   useEffect(() => {
     let active = true;
     setFinancial(null);
+    if (!canViewSales) return undefined;
     const days = daysBetween(range.from, range.to);
     const period = { from: toInput(range.from), to: toInput(range.to) };
     const previous = { from: toInput(addDays(range.from, -days)), to: toInput(addDays(range.from, -1)) };
@@ -188,7 +191,7 @@ export default function ShopDashboard() {
       .then(([current, previous]) => active && setFinancial({ current, previous }))
       .catch(() => active && setFinancial(null));
     return () => { active = false; };
-  }, [shopId, range]);
+  }, [shopId, range, canViewSales]);
 
   const stats = useMemo(() => {
     if (!data) return null;
@@ -241,22 +244,22 @@ export default function ShopDashboard() {
             trendylab.vn/shop/{shop.slug} · <StatusBadge tone={statusTone(shop.status)}>{t(`seller.shopStatus.${shop.status}`, { defaultValue: shop.status })}</StatusBadge>
           </p>
         </div>
-        <Link to="/seller/profile" className="account-link">
+        {can('shop.profile.update') && <Link to="/seller/profile" className="account-link">
           {t('seller.dashboard.editShop')}
-        </Link>
+        </Link>}
       </section>
 
       <PeriodFilter state={periodState} days={stats.days} />
 
       <div className="kpi-grid">
-        <KpiCard icon="receipt" label={t('market.reports.net')} value={financial ? formatPrice(stats.current.revenue, language) : '—'} change={financial ? change('revenue') : null} compareLabel={compareLabel} />
+        {canViewSales && <KpiCard icon="receipt" label={t('market.reports.net')} value={financial ? formatPrice(stats.current.revenue, language) : '—'} change={financial ? change('revenue') : null} compareLabel={compareLabel} />}
         <KpiCard icon="bag" label={t('admin.dashboard.kpi.orders')} value={data.hasOrderAccess ? num(stats.current.orders) : '—'} change={data.hasOrderAccess ? change('orders') : null} compareLabel={compareLabel} />
-        <KpiCard icon="tag" label={t('admin.dashboard.kpi.average')} value={financial ? formatPrice(stats.current.average, language) : '—'} change={financial ? change('average') : null} compareLabel={compareLabel} />
+        {canViewSales && <KpiCard icon="tag" label={t('admin.dashboard.kpi.average')} value={financial ? formatPrice(stats.current.average, language) : '—'} change={financial ? change('average') : null} compareLabel={compareLabel} />}
         <KpiCard icon="close" label={t('admin.dashboard.kpi.cancelRate')} value={data.hasOrderAccess ? `${(stats.current.cancelRate * 100).toFixed(1)}%` : '—'} change={data.hasOrderAccess ? change('cancelRate') : null} inverse compareLabel={compareLabel} />
       </div>
 
       <div className="dashboard__row dashboard__row--chart">
-        <section className="account-card dashboard-card">
+        {canViewSales && <section className="account-card dashboard-card">
           <div className="dashboard-card__head">
             <div>
               <h2 className="account-card__title">{t('market.reports.net')}</h2>
@@ -265,7 +268,7 @@ export default function ShopDashboard() {
             <p className="dashboard-card__total">{financial ? formatPrice(stats.current.revenue, language) : '—'}</p>
           </div>
           {financial ? <RevenueChart buckets={stats.buckets} unit={stats.unit} title={t('market.reports.net')} /> : <p className="account-muted">{t('account.loadError')}</p>}
-        </section>
+        </section>}
 
         <section className="account-card dashboard-card">
           <h2 className="account-card__title">{t('admin.dashboard.todo')}</h2>
@@ -282,7 +285,7 @@ export default function ShopDashboard() {
           <StatusBars rows={stats.byStatus} labelOf={(status) => t(`shopOrderStatus.${status}`)} />
         </section>
 
-        <section className="account-card dashboard-card">
+        {canViewSales && <section className="account-card dashboard-card">
           <div className="dashboard-card__head">
             <h2 className="account-card__title">{t('admin.dashboard.topTitle')}</h2>
             <Link to="/seller/reports" className="account-link">
@@ -317,7 +320,7 @@ export default function ShopDashboard() {
               ))}
             </ol>
           )}
-        </section>
+        </section>}
       </div>
 
       <div className={`dashboard__row ${data.stock ? 'dashboard__row--wide' : ''}`}>
