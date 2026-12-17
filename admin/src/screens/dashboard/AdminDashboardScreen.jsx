@@ -42,13 +42,16 @@ function AdminDashboardScreen() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      optional(getAllPages(getOrders, {}, 20)),
+      getAllPages(getOrders, {}, 20).then(
+        (value) => ({ value, error: null }),
+        (error) => ({ value: null, error }),
+      ),
       optional(getShopDirectory({ fresh: true })),
       optional(getModerationCases({ status: 'OPEN', limit: 100 })),
       optional(getOnboardingQueue({ status: 'PENDING_REVIEW', limit: 100 })),
       optional(getPayouts({ status: 'REQUESTED', limit: 100 })),
-    ]).then(([orders, shops, cases, onboardings, payouts]) => {
-      if (active) setData({ orders, shops, cases, onboardings, payouts });
+    ]).then(([orderResult, shops, cases, onboardings, payouts]) => {
+      if (active) setData({ orders: orderResult.value, ordersError: orderResult.error, shops, cases, onboardings, payouts });
     });
     return () => {
       active = false;
@@ -100,7 +103,9 @@ function AdminDashboardScreen() {
           </div>
         </>
       ) : (
-        <p className="account-muted">{t('admin.platform.noOrderAccess')}</p>
+        <p className="account-muted">
+          {t(data.ordersError?.status === 403 ? 'admin.platform.noOrderAccess' : 'admin.platform.ordersLoadError')}
+        </p>
       )}
 
       <div className={`dashboard__row ${stats ? 'dashboard__row--chart' : ''}`}>

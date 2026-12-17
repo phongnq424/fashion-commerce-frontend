@@ -9,6 +9,7 @@ const adminEn = {
       todo: 'Needs attention',
       truncated: 'based on the latest {count} orders',
       noOrderAccess: 'This account cannot view orders, so business figures are hidden.',
+      ordersLoadError: 'Unable to load order data. Please reload the page.',
       shopsTitle: 'Shops on the marketplace',
       shopsTotal: '{count} shops · {fresh} opened in this period',
       casesTitle: 'New product reports',

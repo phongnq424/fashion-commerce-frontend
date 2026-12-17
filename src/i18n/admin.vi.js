@@ -12,6 +12,7 @@ const adminVi = {
       todo: 'Việc cần xử lý',
       truncated: 'tính trên {count} đơn gần nhất',
       noOrderAccess: 'Tài khoản này không có quyền xem đơn hàng nên không hiển thị số liệu kinh doanh.',
+      ordersLoadError: 'Không tải được dữ liệu đơn hàng. Vui lòng tải lại trang.',
       shopsTitle: 'Shop trên sàn',
       shopsTotal: '{count} shop · {fresh} shop mới mở trong kỳ',
       casesTitle: 'Báo cáo vi phạm mới',
