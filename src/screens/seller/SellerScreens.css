@@ -1268,6 +1268,7 @@ a.seller-stat:hover {
 }
 
 .image-editor {
+  position: relative;
   display: grid;
   gap: var(--space-3);
 }
@@ -1340,16 +1341,119 @@ a.seller-stat:hover {
   cursor: default;
 }
 
-.image-editor__empty {
-  grid-column: 1 / -1;
+/* Input chọn tệp thật: ẩn khỏi mắt nhưng vẫn nhận Tab / bàn phím (label htmlFor mở hộp chọn tệp) */
+.image-editor__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Vùng tải ảnh khi chưa có ảnh nào: bấm hoặc kéo thả */
+.image-drop {
   display: grid;
   justify-items: center;
   gap: var(--space-2);
-  padding: var(--space-6);
-  border: 1px dashed var(--color-border-strong);
+  padding: var(--space-6) var(--space-4);
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.image-drop__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: var(--space-1);
+  border-radius: 50%;
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+.image-drop__title {
+  color: var(--color-text);
+  font-weight: var(--fw-semibold);
+}
+
+.image-drop__sub {
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+}
+
+.image-drop__button {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+/* Ô "+ Thêm ảnh" ở cuối lưới: cùng kích thước với ảnh */
+.image-editor__add {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-1);
+  height: 100%;
+  min-height: 140px;
+  aspect-ratio: 3 / 4;
+  border: 1.5px dashed var(--color-border-strong);
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
   font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition), color var(--transition);
+}
+
+.image-drop:hover,
+.image-editor__add:hover,
+.image-drop.is-dragging,
+.image-editor__add.is-dragging {
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+.image-drop.is-busy,
+.image-editor__add.is-busy {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.image-editor:has(.image-editor__input:focus-visible) .image-drop,
+.image-editor:has(.image-editor__input:focus-visible) .image-editor__add {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.image-editor__footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.image-editor__footer p {
+  margin: 0;
+}
+
+.image-editor__count {
+  flex: none;
+  padding: 1px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
 }
 
 .variant-builder {

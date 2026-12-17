@@ -1209,3 +1209,52 @@
     flex: 1 1 100%;
   }
 }
+
+/* ---------- Bước 1: Thông tin giao hàng (chọn / thêm địa chỉ) ----------
+   Các khối xếp dọc, cách đều nhau: tiêu đề · danh sách địa chỉ · nút thêm · thông báo lỗi · nút tiếp tục */
+.address-step {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.address-step > .checkout-section__title,
+.address-step > .checkout-alert,
+.address-step__loading {
+  margin: 0;
+}
+
+.address-step > .checkout-actions {
+  margin-top: var(--space-2);
+}
+
+.address-step__add {
+  justify-self: start;
+}
+
+/* Chưa có địa chỉ nào */
+.address-step__empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  text-align: center;
+}
+
+.address-step__empty p {
+  max-width: 36ch;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.address-step__empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}

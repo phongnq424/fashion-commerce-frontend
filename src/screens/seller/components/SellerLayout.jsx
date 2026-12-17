@@ -4,6 +4,7 @@ import Button from '../../../components/common/Button';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
 import Logo from '../../../components/layout/Logo';
+import ThemeSwitcher from '../../../components/ThemeSwitcher/ThemeSwitcher';
 import { SellerProvider } from '../../../contexts/SellerProvider';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
@@ -211,6 +212,7 @@ function SellerShell() {
           </Link>
         </div>
         <div className="seller-top__right">
+          <ThemeSwitcher />
           {user && <ShopSwitcher />}
           <Link to="/" className="seller-top__link">
             <Icon name="bag" size={18} />

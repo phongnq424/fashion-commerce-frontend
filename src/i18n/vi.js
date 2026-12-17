@@ -694,6 +694,33 @@ const vi = {
       server: 'Máy chủ chưa thể xử lý yêu cầu. Vui lòng thử lại sau.',
     },
   },
+  // Trang gian hàng /shop/:shopId (screens/shop)
+  shopPage: {
+    tabsLabel: 'Mục trong gian hàng',
+    tabs: { home: 'Trang chủ shop', all: 'Tất cả sản phẩm', bestSeller: 'Bán chạy' },
+    stats: {
+      products: 'Sản phẩm',
+      sold: 'Đã bán',
+      rating: 'Đánh giá',
+      ratingValue: '{rating} ★ ({count} đánh giá)',
+      onSale: 'Đang giảm giá',
+      joined: 'Tham gia',
+      categories: 'Danh mục',
+    },
+    share: 'Chia sẻ',
+    copied: 'Đã sao chép',
+    linkCopied: 'Đã sao chép đường dẫn gian hàng.',
+    sections: {
+      suggested: 'Gợi ý cho bạn',
+      categories: 'Danh mục của shop',
+      sale: 'Đang giảm giá',
+      newest: 'Hàng mới về',
+    },
+    viewAll: 'Xem tất cả',
+    searchInShop: 'Tìm trong shop này',
+    noMatch: 'Không có sản phẩm nào khớp với “{query}”.',
+    sort: { newest: 'Mới nhất', bestSelling: 'Bán chạy', priceAsc: 'Giá thấp đến cao', priceDesc: 'Giá cao đến thấp' },
+  },
   notice: {
     success: 'Thành công',
     info: 'Thông tin',

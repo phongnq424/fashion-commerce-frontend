@@ -52,25 +52,32 @@ function AdminShell() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
+  // Menu (màn hình nhỏ) nhớ TRANG lúc được mở: chuyển sang trang khác -> tự đóng, không cần effect setState
+  const [menuOpenedAt, setMenuOpenedAt] = useState(null);
+  const menuOpen = menuOpenedAt === pathname;
+  const toggleMenu = () => setMenuOpenedAt((openedAt) => (openedAt === pathname ? null : pathname));
+  const closeMenu = () => setMenuOpenedAt(null);
   const [badges, setBadges] = useState({});
   const badgeRequest = useRef(null);
-
-  useEffect(() => setMenuOpen(false), [pathname]);
 
   // Số việc cần xử lý trên menu (API nào không có quyền thì bỏ qua)
   useEffect(() => {
     let active = true;
-    const count = (promise) => promise.then((page) => page.items.length + (page.hasMore ? '+' : '')).catch(() => 0);
+    // Giữ 0 dạng số để không hiển thị badge rỗng; chỉ thêm "+" khi còn trang sau.
+    const count = (promise) => promise.then((page) => (page.hasMore ? `${page.items.length}+` : page.items.length)).catch(() => 0);
     const now = Date.now();
     if (!badgeRequest.current || badgeRequest.current.userId !== user.id || badgeRequest.current.expiresAt <= now) {
-      badgeRequest.current = { userId: user.id, expiresAt: now + 60_000, promise: Promise.all([
-      count(getOnboardingQueue({ status: 'PENDING_REVIEW', limit: 50 })),
-      count(getModerationCases({ status: 'OPEN', limit: 50 })),
-      count(getPayouts({ status: 'REQUESTED', limit: 50 })),
-      count(getShippingDisputes({ status: 'OPEN', limit: 50 })),
-      count(getCodCollections({ status: 'COLLECTED', limit: 50 })),
-      ]) };
+      badgeRequest.current = {
+        userId: user.id,
+        expiresAt: now + 60_000,
+        promise: Promise.all([
+          count(getOnboardingQueue({ status: 'PENDING_REVIEW', limit: 50 })),
+          count(getModerationCases({ status: 'OPEN', limit: 50 })),
+          count(getPayouts({ status: 'REQUESTED', limit: 50 })),
+          count(getShippingDisputes({ status: 'OPEN', limit: 50 })),
+          count(getCodCollections({ status: 'COLLECTED', limit: 50 })),
+        ]),
+      };
     }
     badgeRequest.current.promise.then(([onboardings, cases, payouts, disputes, cod]) => active && setBadges({ onboardings, cases, payouts, disputes, cod }));
     return () => {
@@ -81,7 +88,7 @@ function AdminShell() {
   return (
     <div className="admin">
       <header className="admin-top">
-        <button type="button" className="icon-btn admin-top__menu" aria-label={t('admin.openMenu')} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+        <button type="button" className="icon-btn admin-top__menu" aria-label={t('admin.openMenu')} aria-expanded={menuOpen} onClick={toggleMenu}>
           <Icon name={menuOpen ? 'close' : 'menu'} />
         </button>
         <div className="admin-top__brand">
@@ -117,7 +124,7 @@ function AdminShell() {
       </header>
 
       <div className="admin-body">
-        {menuOpen && <button type="button" className="admin-backdrop" aria-label={t('common.close')} onClick={() => setMenuOpen(false)} />}
+        {menuOpen && <button type="button" className="admin-backdrop" aria-label={t('common.close')} onClick={closeMenu} />}
         <aside className={`admin-side ${menuOpen ? 'admin-side--open' : ''}`} aria-label={t('admin.menuLabel')}>
           <nav>
             {NAV_GROUPS.map((group) => (

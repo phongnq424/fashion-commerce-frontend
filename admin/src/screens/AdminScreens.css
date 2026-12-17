@@ -2753,6 +2753,565 @@ a.admin-stat:hover {
   }
 }
 
+/* =====================================================================
+   Hộp thoại chi tiết người dùng (Người dùng -> bấm 1 tài khoản)
+   [Ảnh đại diện | email + xác minh | trạng thái]
+   [Thông tin tài khoản: lưới ô nhãn/giá trị]
+   [Vai trò cấp sàn: thẻ bấm chọn]
+   [Vùng khóa / mở khóa tài khoản]
+   ===================================================================== */
+.user-detail {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.user-detail__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.user-detail__avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+}
+
+.user-detail__identity {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.user-detail__email {
+  overflow: hidden;
+  color: var(--color-text);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-detail__verified,
+.user-detail__unverified {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-xs);
+}
+
+.user-detail__verified {
+  color: var(--color-success);
+}
+
+.user-detail__unverified {
+  color: var(--color-text-muted);
+}
+
+.user-detail__reason {
+  margin: calc(var(--space-3) * -1) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-soft);
+  color: var(--color-text);
+  font-size: var(--fs-sm);
+}
+
+.admin-detail__section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.admin-detail__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-bold);
+}
+
+.admin-detail__title svg {
+  color: var(--color-brand);
+}
+
+.admin-detail__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+}
+
+.admin-detail__section .admin-detail__hint {
+  margin-top: calc(var(--space-2) * -1);
+}
+
+/* Ô thông tin: nhãn nhỏ ở trên, giá trị ở dưới */
+.admin-detail__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.admin-detail__facts > div {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.admin-detail__facts dt {
+  margin-bottom: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+}
+
+.admin-detail__facts dd {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: var(--fw-semibold);
+}
+
+/* Thẻ vai trò: cả thẻ là vùng bấm, thẻ đang chọn tô màu thương hiệu */
+.role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--space-3);
+}
+
+.role-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.role-card:hover {
+  border-color: var(--color-border-strong);
+}
+
+.role-card:has(input:focus-visible) {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.role-card--on {
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+}
+
+.role-card--on:hover {
+  border-color: var(--color-brand);
+}
+
+.role-card--busy {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.role-card input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--color-brand);
+}
+
+.role-card__body {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.role-card__name {
+  color: var(--color-text);
+  font-weight: var(--fw-semibold);
+}
+
+.role-card__code {
+  justify-self: start;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--fs-2xs);
+}
+
+.role-card--on .role-card__code {
+  background: var(--color-surface);
+}
+
+.role-card__desc {
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+/* Vùng khóa / mở khóa: tách khỏi phần còn lại để tránh bấm nhầm */
+.user-detail__zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.user-detail__zone > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.user-detail__zone--danger {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.user-detail__zone .btn {
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .user-detail__head {
+    flex-wrap: wrap;
+  }
+
+  .user-detail__zone {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* =====================================================================
+   Chi tiết shop (Quản trị sàn -> Shop -> bấm tên shop / "Chi tiết")
+   Dùng lại khối .user-detail__* (tiêu đề mục, lưới ô thông tin) của hộp thoại người dùng.
+   ===================================================================== */
+.shop-name-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--fw-bold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.shop-name-link:hover {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
+
+.shop-detail__hero {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+/* Ảnh bìa: không có ảnh -> dải màu thương hiệu nhạt */
+.shop-detail__banner {
+  height: 120px;
+  background:
+    radial-gradient(circle at 85% 20%, var(--color-brand-soft) 0 18%, transparent 19%),
+    linear-gradient(120deg, var(--color-brand-soft), var(--color-surface-muted));
+}
+
+.shop-detail__banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shop-detail__identity {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-top: -28px;
+  padding: 0 var(--space-5) var(--space-4);
+}
+
+.shop-detail__logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  overflow: hidden;
+  border: 4px solid var(--color-surface);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.12);
+  border-radius: 50%;
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+.shop-detail__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shop-detail__desc {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.shop-detail__address {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+}
+
+.shop-detail__address p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+}
+
+/* Nút "Xem gian hàng trên web" nằm bên trái, các nút xử lý bên phải */
+.shop-detail__web {
+  margin-right: auto;
+}
+
+@media (max-width: 560px) {
+  .shop-detail__identity {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---------- Chi tiết shop: tên lớn dưới ảnh bìa + bố cục 2 cột ---------- */
+.shop-detail__titles {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  padding-bottom: 4px;
+}
+
+.shop-detail__name {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop-detail__slug,
+.shop-detail__muted {
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+}
+
+.shop-detail__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.shop-detail__main {
+  display: grid;
+  gap: var(--space-5);
+}
+
+/* Liên hệ: mỗi dòng 1 icon tròn + nhãn nhỏ + giá trị */
+.shop-detail__contacts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shop-detail__contacts li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.shop-detail__contacts li > span:last-child {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  font-weight: var(--fw-semibold);
+}
+
+.shop-detail__contacts small {
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular, 400);
+}
+
+.shop-detail__contact-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+/* Cột phải: nền nhạt, các khối tóm tắt cách nhau bằng đường kẻ */
+.shop-detail__side {
+  display: grid;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.shop-detail__block {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.shop-detail__block + .shop-detail__block {
+  border-top: 1px solid var(--color-border);
+}
+
+.shop-detail__label {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.shop-detail__owner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.shop-detail__owner .user-detail__avatar {
+  width: 40px;
+  height: 40px;
+  font-size: var(--fs-base);
+}
+
+.shop-detail__stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.shop-detail__stats > div {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.shop-detail__stats strong {
+  color: var(--color-brand);
+  font-size: var(--fs-md);
+}
+
+.shop-detail__stats span {
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+}
+
+/* Mốc thời gian: nhãn trái, giá trị phải */
+.shop-detail__timeline {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.shop-detail__timeline > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.shop-detail__timeline dt {
+  color: var(--color-text-muted);
+}
+
+.shop-detail__timeline dd {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: var(--fw-semibold);
+  text-align: right;
+}
+
+.shop-detail__timeline .is-danger dd {
+  color: var(--color-danger);
+}
+
+@media (max-width: 760px) {
+  .shop-detail__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Chi tiết shop: tinh chỉnh ----------
+   Hộp thoại rộng hơn (chỉ hộp thoại có bố cục 2 cột này) để cột tóm tắt không bị xuống dòng */
+.dialog--lg:has(.shop-detail__body) {
+  width: min(880px, calc(100% - 2rem));
+}
+
+/* Tên + đường dẫn nằm hẳn dưới ảnh bìa (logo 80px, nhô lên 36px) */
+.shop-detail__titles {
+  padding-bottom: var(--space-1);
+}
+
+.shop-detail__identity .status-badge {
+  margin-bottom: var(--space-2);
+}
+
+.shop-detail__stats strong,
+.shop-detail__timeline dd {
+  white-space: nowrap;
+}
+
+.shop-detail__stats strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop-detail__timeline dt {
+  min-width: 0;
+}
+
+/* Mô tả trong khung nhẹ cho cân với các khối liên hệ / địa chỉ */
+.shop-detail__desc {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-brand);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
 /* ===================== VẬN CHUYỂN / COD / GIẢI NGÂN ===================== */
 .admin-form-row {
   display: grid;

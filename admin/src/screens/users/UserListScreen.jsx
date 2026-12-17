@@ -55,32 +55,75 @@ function UserDialog({ userId, onClose, onChanged, onNotify }) {
     }
   };
 
+  const active = user?.status === 'ACTIVE';
+  const initial = (user?.displayName || user?.email || '?').trim().charAt(0).toUpperCase();
+
   return (
     <Dialog open={Boolean(userId)} onClose={onClose} size="lg" title={user?.displayName ?? user?.email ?? t('market.admin.users.title')}>
       {!user ? (
         <div className="account-skeleton" />
       ) : (
-        <>
-          <dl className="checkout-review">
-            <div className="checkout-review__row"><dt>Email</dt><dd>{user.email}{user.emailVerifiedAt && ' ✓'}</dd></div>
-            <div className="checkout-review__row"><dt>{t('seller.fields.phone')}</dt><dd>{user.phone ?? '—'}</dd></div>
-            <div className="checkout-review__row"><dt>{t('seller.orders.columns.status')}</dt><dd><StatusBadge tone={statusTone(user.status)}>{t(`market.userStatus.${user.status}`, { defaultValue: user.status })}</StatusBadge>{user.statusReason && <span className="cell-sub">{user.statusReason}</span>}</dd></div>
-            <div className="checkout-review__row"><dt>{t('market.admin.users.lastLogin')}</dt><dd>{formatDateTime(user.lastLoginAt, language)}</dd></div>
-            <div className="checkout-review__row"><dt>{t('market.admin.users.createdAt')}</dt><dd>{formatDateTime(user.createdAt, language)}</dd></div>
-          </dl>
-          <Button variant="outline" size="sm" className={user.status === 'ACTIVE' ? 'btn--danger-outline' : undefined} onClick={() => setStatusAction(true)}>
-            {t(user.status === 'ACTIVE' ? 'market.admin.users.suspend' : 'market.admin.users.activate')}
-          </Button>
-          <h3 className="account-card__title admin-section-title"><Icon name="shield" size={16} />{t('market.admin.users.platformRoles')}</h3>
-          <div className="voucher__chips">
-            {roles.map((role) => (
-              <label key={role.id} className="check-row">
-                <input type="checkbox" disabled={busy} checked={user.roles.includes(role.code)} onChange={() => toggleRole(role)} />
-                {role.name} <code className="sku">{role.code}</code>
-              </label>
-            ))}
-          </div>
-        </>
+        <div className="user-detail">
+          {/* 1. Danh tính: ảnh đại diện + email + trạng thái */}
+          <header className="user-detail__head">
+            <span className="user-detail__avatar" aria-hidden="true">{initial}</span>
+            <div className="user-detail__identity">
+              <span className="user-detail__email">{user.email}</span>
+              {user.emailVerifiedAt ? (
+                <span className="user-detail__verified"><Icon name="check" size={14} />{t('market.admin.users.emailVerified')}</span>
+              ) : (
+                <span className="user-detail__unverified">{t('market.admin.users.emailUnverified')}</span>
+              )}
+            </div>
+            <StatusBadge tone={statusTone(user.status)}>{t(`market.userStatus.${user.status}`, { defaultValue: user.status })}</StatusBadge>
+          </header>
+          {user.statusReason && (
+            <p className="user-detail__reason"><strong>{t('market.admin.users.statusReason')}:</strong> {user.statusReason}</p>
+          )}
+
+          {/* 2. Thông tin tài khoản */}
+          <section className="admin-detail__section">
+            <h3 className="admin-detail__title">{t('market.admin.users.accountInfo')}</h3>
+            <dl className="admin-detail__facts">
+              <div><dt>{t('seller.fields.phone')}</dt><dd>{user.phone ?? '—'}</dd></div>
+              <div><dt>{t('market.admin.users.lastLogin')}</dt><dd>{formatDateTime(user.lastLoginAt, language) || '—'}</dd></div>
+              <div><dt>{t('market.admin.users.createdAt')}</dt><dd>{formatDateTime(user.createdAt, language) || '—'}</dd></div>
+            </dl>
+          </section>
+
+          {/* 3. Vai trò cấp sàn: mỗi vai trò là 1 thẻ bấm chọn */}
+          <section className="admin-detail__section">
+            <h3 className="admin-detail__title"><Icon name="shield" size={16} />{t('market.admin.users.platformRoles')}</h3>
+            <p className="admin-detail__hint">{t('market.admin.users.rolesHint')}</p>
+            <div className="role-grid">
+              {roles.map((role) => {
+                const checked = user.roles.includes(role.code);
+                return (
+                  <label key={role.id} className={`role-card ${checked ? 'role-card--on' : ''} ${busy ? 'role-card--busy' : ''}`}>
+                    <input type="checkbox" disabled={busy} checked={checked} onChange={() => toggleRole(role)} />
+                    <span className="role-card__body">
+                      <span className="role-card__name">{role.name}</span>
+                      <code className="role-card__code">{role.code}</code>
+                      {role.description && <span className="role-card__desc">{role.description}</span>}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 4. Khóa / mở khóa: tách riêng để tránh bấm nhầm */}
+          <section className={`user-detail__zone ${active ? 'user-detail__zone--danger' : ''}`}>
+            <div>
+              <h3 className="admin-detail__title">{t(active ? 'market.admin.users.suspend' : 'market.admin.users.activate')}</h3>
+              <p className="admin-detail__hint">{t(active ? 'market.admin.users.suspendHint' : 'market.admin.users.activateHint')}</p>
+            </div>
+            <Button variant="outline" size="sm" className={active ? 'btn--danger-outline' : undefined} onClick={() => setStatusAction(true)}>
+              <Icon name={active ? 'lock' : 'unlock'} size={16} />
+              {t(active ? 'market.admin.users.suspend' : 'market.admin.users.activate')}
+            </Button>
+          </section>
+        </div>
       )}
       <ReasonDialog
         open={statusAction}

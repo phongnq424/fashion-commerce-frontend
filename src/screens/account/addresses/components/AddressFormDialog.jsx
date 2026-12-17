@@ -3,6 +3,7 @@ import Button from '../../../../components/common/Button';
 import Dialog from '../../../../components/common/Dialog';
 import Input from '../../../../components/common/Input';
 import Select from '../../../../components/common/Select';
+import { useAuth } from '../../../../hooks/useAuth';
 import { useLanguage } from '../../../../hooks/useLanguage';
 import { getDistricts, getProvinces, getWards } from '../../../../services/locationService';
 
@@ -36,12 +37,15 @@ function validate(form) {
 /**
  * Popup thêm / sửa địa chỉ.
  * - address: null = thêm mới | AddressResponse = sửa
+ * - firstAddress: tài khoản CHƯA có địa chỉ nào -> điền sẵn họ tên + SĐT từ tài khoản, tick sẵn "mặc định"
+ *   (vẫn sửa được, phòng khi giao cho người khác)
  * - onSubmit(form) -> Promise. Lỗi API do trang cha báo.
  * Tỉnh / Quận / Phường lấy từ locationService (đang là dữ liệu giả của frontend). Backend chỉ lưu
  * TÊN (province, district, ward) + provinceCode, nên dữ liệu chọn ở đây gửi lên dưới dạng tên.
  */
-function AddressFormDialog({ open, address, onClose, onSubmit }) {
+function AddressFormDialog({ open, address, firstAddress = false, onClose, onSubmit }) {
   const { t } = useLanguage();
+  const { user } = useAuth();
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -53,10 +57,15 @@ function AddressFormDialog({ open, address, onClose, onSubmit }) {
   // Mở popup -> nạp dữ liệu ban đầu
   useEffect(() => {
     if (!open) return;
-    setForm(address ? { ...EMPTY, ...address, addressLine2: address.addressLine2 ?? '' } : EMPTY);
+    if (address) setForm({ ...EMPTY, ...address, addressLine2: address.addressLine2 ?? '' });
+    else if (firstAddress && user) {
+      // Địa chỉ đầu tiên: lấy họ tên + SĐT của chính tài khoản, khỏi phải gõ tay
+      setForm({ ...EMPTY, recipientName: (user.displayName ?? user.name ?? '').slice(0, 120), /* backend: tối đa 120 ký tự */ recipientPhone: user.phone ?? '', defaultAddress: true });
+    } else setForm(EMPTY);
     setErrors({});
     getProvinces().then(setProvinces);
-  }, [open, address]);
+    // Chỉ nạp lại khi MỞ popup: không ghi đè form khi user/firstAddress đổi lúc đang gõ
+  }, [open, address]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sửa địa chỉ cũ: tìm lại id tỉnh / quận / phường theo tên
   useEffect(() => {
@@ -160,6 +169,9 @@ function AddressFormDialog({ open, address, onClose, onSubmit }) {
             placeholder="0901234567"
           />
         </div>
+        {!address && firstAddress && (form.recipientName || form.recipientPhone) && (
+          <p className="address-form__prefill">{t('addresses.prefilled')}</p>
+        )}
         <Select
           label={t('addresses.fields.province')}
           placeholder={t('addresses.choose')}
