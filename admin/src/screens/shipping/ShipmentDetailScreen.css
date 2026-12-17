@@ -1,0 +1,270 @@
+/* =====================================================================
+   Admin /shipping/:shipmentId — Chi tiết vận đơn
+     [ Tóm tắt: icon + mã vận đơn + trạng thái yêu cầu | 5 ô chỉ số | ghi chú ]
+     [ Hành trình (timeline) + Inbox sự kiện ][ Mô phỏng sự kiện + Báo cáo sai lệch ]
+   ===================================================================== */
+
+/* ---------- Thẻ tóm tắt ---------- */
+.ship-summary {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ship-summary__lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.ship-summary__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+.ship-summary__id {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ship-summary__label {
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+}
+
+.ship-summary__tracking {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+/* 5 ô chỉ số ngang hàng, cùng chiều cao */
+.ship-facts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.ship-fact {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.ship-fact dt {
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.ship-fact dd {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.ship-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--fs-xs);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+/* Ghi chú / lỗi của hãng */
+.ship-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-soft);
+  color: var(--color-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+
+.ship-callout svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-brand);
+}
+
+.ship-callout--danger {
+  background: var(--color-danger-soft);
+}
+
+.ship-callout--danger svg {
+  color: var(--color-danger);
+}
+
+/* ---------- Bố cục 2 cột ---------- */
+.ship-detail {
+  margin-top: var(--space-4);
+}
+
+.ship-empty {
+  margin: 0;
+  padding: var(--space-5) 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+/* ---------- Hành trình vận đơn ---------- */
+.ship-timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ship-timeline__item {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 0 0 var(--space-5) var(--space-6);
+}
+
+/* Đường nối giữa các chấm */
+.ship-timeline__item::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 18px;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-border);
+}
+
+.ship-timeline__item:last-child {
+  padding-bottom: 0;
+}
+
+.ship-timeline__item:last-child::after {
+  display: none;
+}
+
+.ship-timeline__item::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  border: 2px solid var(--color-border-strong);
+}
+
+/* Sự kiện mới nhất nổi bật */
+.ship-timeline__item:first-child::before {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 4px var(--color-brand-soft);
+}
+
+.ship-timeline__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.ship-timeline__title {
+  margin: 0;
+  font-weight: var(--fw-semibold);
+  color: var(--color-text);
+}
+
+.ship-timeline__item:first-child .ship-timeline__title {
+  color: var(--color-brand);
+}
+
+.ship-timeline__time {
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.ship-timeline__text {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- Inbox sự kiện ---------- */
+.ship-inbox__head {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-5) var(--space-5) var(--space-4);
+}
+
+.ship-inbox__head p {
+  margin: 0;
+}
+
+/* ---------- Mô phỏng sự kiện (cột phải) ---------- */
+.ship-simulate {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ship-simulate .account-card__title {
+  margin: 0;
+}
+
+.ship-simulate__text {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-base);
+}
+
+.ship-simulate__form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ship-simulate__form .btn {
+  margin-top: var(--space-1);
+}
+
+@media (max-width: 1200px) {
+  .ship-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .ship-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

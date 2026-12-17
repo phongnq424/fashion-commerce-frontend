@@ -17,7 +17,7 @@ const readSaved = () => {
 
 /**
  * Trạng thái dùng chung của Seller Center:
- *   shops        danh sách shop tôi có quyền vào (GET /shops/mine)
+ *   shops        danh sách shop tôi có quyền vào (GET /shops/mine), đã bỏ shop DRAFT của hồ sơ đăng ký chưa duyệt
  *   shop/shopId  shop đang chọn (nhớ trên trình duyệt)
  *   onboarding   hồ sơ đăng ký bán hàng của tôi (GET /seller/onboarding/me) — null nếu chưa đăng ký
  *   status       'loading' | 'ready' | 'error'
@@ -33,9 +33,13 @@ export function SellerProvider({ children }) {
 
   const refreshShops = useCallback(async () => {
     const page = await fetchAllSlices(getMyShops);
-    setShops(page.items);
-    setShopId((current) => (page.items.some((item) => item.id === current) ? current : page.items[0]?.id ?? null));
-    return page.items;
+    // Shop DRAFT = shop tạm do hồ sơ đăng ký bán hàng tạo ra (BE tạo kèm vai trò chủ shop ngay từ bước 1),
+    // chỉ thành ACTIVE khi quản trị viên duyệt. BE chặn mọi quyền trên shop chưa ACTIVE (403), nên shop nháp
+    // KHÔNG được coi là shop để vào Kênh Người Bán -> người dùng thấy màn "Tiếp tục đăng ký" thay vì menu shop trống.
+    const usable = page.items.filter((item) => item.status !== 'DRAFT');
+    setShops(usable);
+    setShopId((current) => (usable.some((item) => item.id === current) ? current : usable[0]?.id ?? null));
+    return usable;
   }, []);
 
   const refreshOnboarding = useCallback(async () => {

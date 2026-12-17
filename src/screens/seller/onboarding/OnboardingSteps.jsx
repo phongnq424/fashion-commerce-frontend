@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Button from '../../../components/common/Button';
 import Icon from '../../../components/common/Icon';
 import Input from '../../../components/common/Input';
 import FieldSelect from '../../../components/common/FieldSelect';
 import Textarea from '../../../components/common/Textarea';
+import { STORAGE_KEYS } from '../../../constants/storageKeys';
+import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { getProvinces } from '../../../services/locationService';
 import { BUSINESS_TYPES, getOnboardingDocumentUrl, uploadApplicantShopImage, uploadOnboardingDocument } from '../../../services/seller/onboardingService';
@@ -17,6 +19,77 @@ const PHONE = /^\+?[0-9]{8,15}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const URL = /^(https?:\/\/|\/)\S+$/i;
 const clean = (value) => String(value ?? '').replace(/[\s.]/g, '');
+
+// ---------- Bản nháp form (chưa bấm lưu) ----------
+// Lưu trên trình duyệt theo người dùng + hồ sơ + bước: thoát ra / tải lại trang vẫn điền tiếp được.
+// Lưu bước thành công -> xoá bản nháp (dữ liệu đã nằm ở backend).
+const userKeyOf = (user) => (user ? user.id ?? user.email ?? 'me' : 'guest');
+const draftKey = (user, onboardingId, step) => `${STORAGE_KEYS.onboardingDraft}.${userKeyOf(user)}.${onboardingId ?? 'new'}.${step}`;
+
+function readDraft(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const readOnboardingDraft = (user, onboardingId, step) => readDraft(draftKey(user, onboardingId, step));
+
+export function clearOnboardingDraft(user, onboardingId, step) {
+  try {
+    localStorage.removeItem(draftKey(user, onboardingId, step));
+  } catch {
+    /* bỏ qua */
+  }
+}
+
+// Form trống: chuỗi -> ''; giữ nguyên các lựa chọn mặc định (vd. loại hình kinh doanh)
+const blankOf = (initial, keep = []) =>
+  Object.fromEntries(Object.entries(initial).map(([key, value]) => [key, keep.includes(key) || typeof value !== 'string' ? value : '']));
+
+/**
+ * useState cho form 1 bước, có bản nháp:
+ *   initial  giá trị đã lưu trên backend;  blank  đang ở chế độ "điền lại" (bắt đầu từ form trống)
+ *   -> { form, setForm, restored, discardDraft }
+ */
+function useDraftForm(step, onboardingId, initial, { blank = false, keep = [] } = {}) {
+  const { user } = useAuth();
+  const key = draftKey(user, onboardingId, step);
+  const base = useRef(blank ? blankOf(initial, keep) : initial);
+  const [state] = useState(() => readDraft(key));
+  const [form, setForm] = useState(() => (state ? { ...base.current, ...state } : base.current));
+  const [restored, setRestored] = useState(Boolean(state));
+
+  useEffect(() => {
+    try {
+      if (JSON.stringify(form) === JSON.stringify(base.current)) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(form));
+    } catch {
+      /* hết dung lượng / chế độ riêng tư: bỏ qua, form vẫn dùng được */
+    }
+  }, [form, key]);
+
+  const discardDraft = () => {
+    setForm(base.current);
+    setRestored(false);
+  };
+  return { form, setForm, restored, discardDraft };
+}
+
+// Thông báo "Đã khôi phục nội dung bạn điền dở" + nút bỏ bản nháp
+function DraftNote({ restored, onDiscard }) {
+  const { t } = useLanguage();
+  if (!restored) return null;
+  return (
+    <p className="wizard__draft">
+      <Icon name="refresh" size={16} />
+      <span>{t('seller.onboarding.draftRestored')}</span>
+      <button type="button" onClick={onDiscard}>{t('seller.onboarding.draftDiscard')}</button>
+    </p>
+  );
+}
 
 function useProvinces() {
   const [provinces, setProvinces] = useState([]);
@@ -53,8 +126,11 @@ function StepFooter({ saving, onBack, label }) {
   );
 }
 
-// Ô nhập link ảnh + ảnh xem trước (chưa có API upload)
+// Chọn ảnh: khung xem trước (bấm để chọn) + nút Tải lên/Đổi ảnh + 1 dòng ghi chú ngắn.
+// Ô file gốc của trình duyệt được ẩn đi (vẫn bấm/tab được qua <label>).
 function ImageField({ label, hint, value, onChange, error, ratio = 'square', required = false, upload, previewUrl, loadPreview }) {
+  const { t } = useLanguage();
+  const inputId = useId();
   const [preview, setPreview] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -64,7 +140,7 @@ function ImageField({ label, hint, value, onChange, error, ratio = 'square', req
     if (!file) return;
     event.target.value = '';
     if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      setUploadError('Chỉ hỗ trợ ảnh JPG/PNG tối đa 5 MB.');
+      setUploadError(t('seller.imageField.invalid'));
       return;
     }
     setBusy(true);
@@ -74,7 +150,7 @@ function ImageField({ label, hint, value, onChange, error, ratio = 'square', req
       onChange(result.storageKey);
       setPreview(result.url || globalThis.URL.createObjectURL(file));
     } catch (cause) {
-      setUploadError(cause?.message || 'Không thể tải ảnh lên.');
+      setUploadError(cause?.message || t('seller.imageField.uploadError'));
     } finally {
       setBusy(false);
     }
@@ -87,23 +163,56 @@ function ImageField({ label, hint, value, onChange, error, ratio = 'square', req
       const result = await loadPreview();
       setPreview(result.url);
     } catch (cause) {
-      setUploadError(cause?.message || 'Không thể mở ảnh.');
+      setUploadError(cause?.message || t('seller.imageField.previewError'));
     } finally {
       setBusy(false);
     }
   };
+  const hasImage = Boolean(value || src);
+  const message = error || uploadError;
   return (
-    <div className="image-field">
-      <label className="field">
-        <span className="field__label">{label}{required && <span className="field__required"> *</span>}</span>
-        <input type="file" accept="image/jpeg,image/png" onChange={select} disabled={busy} />
-        <span className="account-muted">{busy ? 'Đang tải lên…' : value ? 'Đã chọn ảnh. Chọn file khác để thay.' : hint || 'JPG/PNG, tối đa 5 MB'}</span>
-        {loadPreview && value && <button type="button" disabled={busy} onClick={viewSaved}>Xem ảnh đã lưu</button>}
-        {(error || uploadError) && <span className="field__error">{error || uploadError}</span>}
-      </label>
-      <span className={`image-field__preview image-field__preview--${ratio}`}>
-        {src ? <img src={src} alt="" /> : <Icon name="image" size={22} />}
+    <div className={`image-field image-field--${ratio}${message ? ' is-error' : ''}`}>
+      <span className="field__label" id={`${inputId}-label`}>
+        {label}
+        {required && <span className="field__required"> *</span>}
       </span>
+      <div className="image-field__body">
+        <label htmlFor={inputId} className={`image-field__preview image-field__preview--${ratio}${busy ? ' is-busy' : ''}`} title={hasImage ? t('seller.imageField.change') : t('seller.imageField.choose')}>
+          {src ? <img src={src} alt="" /> : <Icon name="image" size={22} />}
+          {busy && <span className="image-field__spinner" aria-hidden="true" />}
+        </label>
+        <div className="image-field__side">
+          <label htmlFor={inputId} className="btn btn--outline btn--sm image-field__pick" aria-disabled={busy}>
+            <Icon name="upload" size={14} />
+            {busy ? t('seller.imageField.uploading') : hasImage ? t('seller.imageField.change') : t('seller.imageField.choose')}
+          </label>
+          <span className="image-field__hint">
+            {hasImage && !busy ? (
+              <>
+                <Icon name="check" size={12} />
+                {t('seller.imageField.selected')}
+              </>
+            ) : (
+              hint || t('seller.imageField.hint')
+            )}
+          </span>
+          {loadPreview && value && !src && (
+            <button type="button" className="image-field__view" disabled={busy} onClick={viewSaved}>
+              {t('seller.imageField.viewSaved')}
+            </button>
+          )}
+        </div>
+        <input
+          id={inputId}
+          className="image-field__input"
+          type="file"
+          accept="image/jpeg,image/png"
+          onChange={select}
+          disabled={busy}
+          aria-labelledby={`${inputId}-label`}
+        />
+      </div>
+      {message && <span className="field__error">{message}</span>}
     </div>
   );
 }
@@ -111,17 +220,17 @@ function ImageField({ label, hint, value, onChange, error, ratio = 'square', req
 export { ImageField };
 
 // ---------- Bước 1: Thông tin shop ----------
-export function ShopStep({ onboarding, saving, onSave }) {
+export function ShopStep({ onboarding, saving, onSave, blank }) {
   const { t } = useLanguage();
   const shop = onboarding?.shop;
-  const [form, setForm] = useState({
+  const { form, setForm, restored, discardDraft } = useDraftForm('shop', onboarding?.id, {
     name: shop?.name ?? '',
     email: shop?.email ?? '',
     phone: shop?.phone ?? '',
     avatarKey: shop?.avatarKey ?? '',
     coverKey: shop?.coverKey ?? '',
     description: shop?.description ?? '',
-  });
+  }, { blank });
   const [errors, setErrors] = useState({});
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -139,6 +248,7 @@ export function ShopStep({ onboarding, saving, onSave }) {
 
   return (
     <form className="seller-form" onSubmit={submit} noValidate>
+      <DraftNote restored={restored} onDiscard={discardDraft} />
       <RequiredNote />
       <Input required label={t('seller.fields.shopName')} value={form.name} maxLength={160} onChange={(e) => set('name')(e.target.value)} error={errors.name} />
       <div className="seller-form__row">
@@ -146,8 +256,8 @@ export function ShopStep({ onboarding, saving, onSave }) {
         <Input required label={t('seller.fields.phone')} inputMode="tel" value={form.phone} onChange={(e) => set('phone')(e.target.value)} error={errors.phone} />
       </div>
       <div className="seller-form__row">
-        <ImageField label={t('seller.fields.avatar')} hint={t('seller.fields.imageHint')} value={form.avatarKey} onChange={set('avatarKey')} error={errors.avatarKey} previewUrl={shop?.avatarUrl} upload={(file) => uploadApplicantShopImage('logo', file)} />
-        <ImageField label={t('seller.fields.cover')} hint={t('seller.fields.imageHint')} value={form.coverKey} onChange={set('coverKey')} error={errors.coverKey} ratio="wide" previewUrl={shop?.coverUrl} upload={(file) => uploadApplicantShopImage('banner', file)} />
+        <ImageField label={t('seller.fields.avatar')} hint={t('seller.fields.imageHint')} value={form.avatarKey} onChange={set('avatarKey')} error={errors.avatarKey} previewUrl={form.avatarKey && form.avatarKey === shop?.avatarKey ? shop?.avatarUrl : undefined} upload={(file) => uploadApplicantShopImage('logo', file)} />
+        <ImageField label={t('seller.fields.cover')} hint={t('seller.fields.imageHint')} value={form.coverKey} onChange={set('coverKey')} error={errors.coverKey} ratio="wide" previewUrl={form.coverKey && form.coverKey === shop?.coverKey ? shop?.coverUrl : undefined} upload={(file) => uploadApplicantShopImage('banner', file)} />
       </div>
       <Textarea label={t('seller.fields.description')} value={form.description} maxLength={5000} rows={4} onChange={(e) => set('description')(e.target.value)} />
       <StepFooter saving={saving} />
@@ -156,18 +266,18 @@ export function ShopStep({ onboarding, saving, onSave }) {
 }
 
 // ---------- Bước 2: Địa chỉ lấy hàng ----------
-export function PickupStep({ onboarding, saving, onSave, onBack }) {
+export function PickupStep({ onboarding, saving, onSave, onBack, blank }) {
   const { t } = useLanguage();
   const provinces = useProvinces();
   const current = onboarding?.pickupAddresses?.[0];
-  const [form, setForm] = useState({
+  const { form, setForm, restored, discardDraft } = useDraftForm('pickup', onboarding?.id, {
     contactName: current?.contactName ?? '',
     contactPhone: current?.contactPhone ?? onboarding?.shop?.phone ?? '',
     provinceCode: current?.provinceCode ?? '',
     provinceName: current?.provinceName ?? '',
     wardName: current?.wardName ?? '',
     addressDetail: current?.addressDetail ?? '',
-  });
+  }, { blank });
   const [errors, setErrors] = useState({});
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -185,6 +295,7 @@ export function PickupStep({ onboarding, saving, onSave, onBack }) {
 
   return (
     <form className="seller-form" onSubmit={submit} noValidate>
+      <DraftNote restored={restored} onDiscard={discardDraft} />
       <p className="seller-note">
         <Icon name="info" size={18} />
         <span>{t('seller.onboarding.pickupNote')}</span>
@@ -216,9 +327,25 @@ export function PickupStep({ onboarding, saving, onSave, onBack }) {
 }
 
 // ---------- Bước 3: Đơn vị vận chuyển ----------
-export function ShippingStep({ onboarding, saving, onSave, onBack }) {
+// onEmptyChange(true/false): báo cho màn hình cha khi bỏ hết lựa chọn -> cột bước bỏ dấu "đã xong"
+export function ShippingStep({ onboarding, saving, onSave, onBack, onEmptyChange }) {
   const { t } = useLanguage();
-  const [enabled, setEnabled] = useState(() => new Set(onboarding.shippingProviders.filter((p) => p.enabled).map((p) => p.code)));
+  // Lựa chọn chưa lưu được giữ trong bản nháp: bỏ tích rồi chuyển bước, quay lại vẫn thấy đúng như lúc rời đi
+  const { form, setForm, restored, discardDraft } = useDraftForm('shipping', onboarding.id, {
+    enabled: onboarding.shippingProviders.filter((p) => p.enabled).map((p) => p.code),
+  });
+  const enabled = new Set(form.enabled);
+  const toggle = (code) => {
+    const next = new Set(enabled);
+    if (next.has(code)) next.delete(code);
+    else next.add(code);
+    setForm({ enabled: [...next] });
+    onEmptyChange?.(next.size === 0);
+  };
+  const discard = () => {
+    discardDraft();
+    onEmptyChange?.(onboarding.shippingProviders.every((p) => !p.enabled));
+  };
   const [error, setError] = useState('');
   const pickup = onboarding.pickupAddresses[0];
 
@@ -232,6 +359,7 @@ export function ShippingStep({ onboarding, saving, onSave, onBack }) {
 
   return (
     <form className="seller-form" onSubmit={submit} noValidate>
+      <DraftNote restored={restored} onDiscard={discard} />
       <p className="account-muted">
         {t('seller.onboarding.shippingNote')} <span className="field__required">*</span> {t('market.onboarding.chooseOneCarrier')}
       </p>
@@ -242,14 +370,7 @@ export function ShippingStep({ onboarding, saving, onSave, onBack }) {
               type="checkbox"
               checked={enabled.has(provider.code)}
               disabled={!provider.available}
-              onChange={() =>
-                setEnabled((current) => {
-                  const next = new Set(current);
-                  if (next.has(provider.code)) next.delete(provider.code);
-                  else next.add(provider.code);
-                  return next;
-                })
-              }
+              onChange={() => toggle(provider.code)}
             />
             <span className="check-card__text">
               <strong>{provider.name}</strong>
@@ -270,11 +391,11 @@ export function ShippingStep({ onboarding, saving, onSave, onBack }) {
 }
 
 // ---------- Bước 4: Thông tin thuế ----------
-export function TaxStep({ onboarding, saving, onSave, onBack }) {
+export function TaxStep({ onboarding, saving, onSave, onBack, blank }) {
   const { t } = useLanguage();
   const provinces = useProvinces();
   const tax = onboarding.taxProfile;
-  const [form, setForm] = useState({
+  const { form, setForm, restored, discardDraft } = useDraftForm('tax', onboarding.id, {
     businessType: tax?.businessType ?? 'INDIVIDUAL',
     legalName: tax?.legalName ?? '',
     businessName: tax?.businessName ?? '',
@@ -288,7 +409,7 @@ export function TaxStep({ onboarding, saving, onSave, onBack }) {
     addressDetail: tax?.registeredAddress?.addressDetail ?? onboarding.pickupAddresses[0]?.addressDetail ?? '',
     invoiceEmail: tax?.invoiceEmail ?? onboarding.shop?.email ?? '',
     registrationDocumentKey: tax?.registrationDocumentKey ?? '',
-  });
+  }, { blank, keep: ['businessType'] });
   const [errors, setErrors] = useState({});
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
   const type = form.businessType;
@@ -326,6 +447,7 @@ export function TaxStep({ onboarding, saving, onSave, onBack }) {
 
   return (
     <form className="seller-form" onSubmit={submit} noValidate>
+      <DraftNote restored={restored} onDiscard={discardDraft} />
       <RequiredNote />
       <fieldset className="check-cards check-cards--row">
         <legend className="field__label">
@@ -384,18 +506,18 @@ export function TaxStep({ onboarding, saving, onSave, onBack }) {
 }
 
 // ---------- Bước 5: Định danh CCCD ----------
-export function IdentityStep({ onboarding, saving, onSave, onBack }) {
+export function IdentityStep({ onboarding, saving, onSave, onBack, blank }) {
   const { t } = useLanguage();
   const tax = onboarding.taxProfile;
   const expected = tax ? (tax.businessType === 'ENTERPRISE' ? tax.legalRepresentativeName : tax.legalName) : '';
   const id = onboarding.identityVerification;
-  const [form, setForm] = useState({
+  const { form, setForm, restored, discardDraft } = useDraftForm('identity', onboarding.id, {
     legalName: id?.legalName ?? expected ?? '',
     documentNumberLast4: id?.documentNumberLast4 ?? '',
     frontDocumentKey: id?.frontDocumentKey ?? '',
     backDocumentKey: id?.backDocumentKey ?? '',
     selfieDocumentKey: id?.selfieDocumentKey ?? '',
-  });
+  }, { blank });
   const [errors, setErrors] = useState({});
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -422,6 +544,7 @@ export function IdentityStep({ onboarding, saving, onSave, onBack }) {
 
   return (
     <form className="seller-form" onSubmit={submit} noValidate>
+      <DraftNote restored={restored} onDiscard={discardDraft} />
       <p className="seller-note">
         <Icon name="shield" size={18} />
         <span>{t('seller.onboarding.identityNote', { name: expected })}</span>

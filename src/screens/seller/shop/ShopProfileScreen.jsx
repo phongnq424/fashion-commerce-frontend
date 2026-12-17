@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import Dialog from '../../../components/common/Dialog';
+import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
 import Input from '../../../components/common/Input';
 import Textarea from '../../../components/common/Textarea';
@@ -43,8 +44,10 @@ function ProfileForm({ shopId, onNotify }) {
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [typed, setTyped] = useState('');
+  const [loadError, setLoadError] = useState(null);
 
   const load = useCallback(async () => {
+    setLoadError(null);
     const data = await getShop(shopId);
     setShop(data);
     setForm(fromShop(data));
@@ -52,9 +55,29 @@ function ProfileForm({ shopId, onNotify }) {
   }, [shopId]);
 
   useEffect(() => {
-    load().catch((error) => console.error(error));
+    load().catch((error) => {
+      console.error(error);
+      setLoadError(error?.status === 403 ? 'forbidden' : 'error');
+    });
   }, [load]);
 
+  // Lỗi tải (vd. 403 khi shop chưa được duyệt / không có quyền) -> báo rõ thay vì hiện khung tải mãi
+  if (loadError) {
+    return (
+      <div className="account-card">
+        {loadError === 'forbidden' ? (
+          <EmptyState icon="shield" title={t('market.seller.noPermission')} />
+        ) : (
+          <EmptyState
+            tone="error"
+            icon="alert"
+            title={t('account.loadError')}
+            action={<Button variant="secondary" onClick={() => load().catch(() => setLoadError('error'))}>{t('common.retry')}</Button>}
+          />
+        )}
+      </div>
+    );
+  }
   if (!form) return <div className="account-skeleton" />;
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value?.target ? value.target.value : value }));
   const uploadImage = (kind) => async (file) => {

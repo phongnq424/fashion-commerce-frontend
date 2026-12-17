@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../../../components/common/Button';
+import Dialog from '../../../components/common/Dialog';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
+import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
 import {
@@ -18,9 +20,11 @@ import {
   updateShopProfile,
 } from '../../../services/seller/onboardingService';
 import SellerPage from '../components/SellerPage';
-import { IdentityStep, PickupStep, PolicyStep, ShippingStep, ShopStep, TaxStep } from './OnboardingSteps';
+import { clearOnboardingDraft, IdentityStep, readOnboardingDraft, PickupStep, PolicyStep, ShippingStep, ShopStep, TaxStep } from './OnboardingSteps';
 
 const STEPS = ['shop', 'pickup', 'shipping', 'tax', 'identity', 'policies'];
+// Các bước có form nhập tay -> có nút "Xoá nội dung bước này" và bản nháp tự lưu
+const FORM_STEPS = ['shop', 'pickup', 'tax', 'identity'];
 
 const ERROR_KEYS = {
   IDENTITY_LEGAL_NAME_MISMATCH: 'seller.errors.nameMismatch',
@@ -38,12 +42,24 @@ const ERROR_KEYS = {
 function OnboardingScreen({ onNotify }) {
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { onboarding, refreshOnboarding } = useSeller();
   const progress = onboardingProgress(onboarding);
   const firstTodo = STEPS.find((step) => !progress[step]) ?? 'policies';
   const [step, setStep] = useState(onboarding ? firstTodo : 'shop');
   const [saving, setSaving] = useState(false);
   const [policies, setPolicies] = useState([]);
+  // Bước đang ở chế độ "điền lại" (form bắt đầu trống). Backend không có API xoá hồ sơ: dữ liệu cũ
+  // chỉ được thay khi lưu lại bước đó, nên rời trang giữa chừng thì hồ sơ đã lưu vẫn còn nguyên.
+  const [blankSteps, setBlankSteps] = useState(() => new Set());
+  const [resetKey, setResetKey] = useState(0);
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  // Bước đang điền lại (form trống, chưa lưu lại) không tính là xong: bỏ dấu tích bên trái và
+  // chặn gửi duyệt cho tới khi lưu lại (tránh gửi nhầm dữ liệu cũ mà người dùng định thay).
+  // Đơn vị vận chuyển: bỏ hết tích (chưa lưu, nằm trong bản nháp) cũng tính là chưa điền
+  const [shippingEmpty, setShippingEmpty] = useState(() => readOnboardingDraft(user, onboarding?.id, 'shipping')?.enabled?.length === 0);
+  const unfilled = (key) => blankSteps.has(key) || (key === 'shipping' && shippingEmpty);
+  const shownProgress = Object.fromEntries(Object.entries(progress).map(([key, ok]) => [key, ok && !unfilled(key)]));
 
   const loadPolicies = useCallback(async () => {
     if (onboarding?.id) setPolicies(await getPolicies(onboarding.id));
@@ -71,9 +87,18 @@ function OnboardingScreen({ onNotify }) {
 
   // Lưu 1 bước rồi sang bước kế
   const run = async (action, next) => {
+    const current = step;
     setSaving(true);
     try {
       await action();
+      // Đã lưu lên backend -> bỏ bản nháp + thoát chế độ điền lại của bước này
+      clearOnboardingDraft(user, onboarding?.id, current);
+      if (current === 'shipping') setShippingEmpty(false);
+      setBlankSteps((set) => {
+        const copy = new Set(set);
+        copy.delete(current);
+        return copy;
+      });
       await refreshOnboarding();
       onNotify?.('success', t('seller.onboarding.saved'));
       if (next) setStep(next);
@@ -110,6 +135,23 @@ function OnboardingScreen({ onNotify }) {
   };
 
   const stepIndex = STEPS.indexOf(step);
+  const canClear = FORM_STEPS.includes(step) && (step === 'shop' || Boolean(onboarding));
+
+  // Xoá nội dung bước đang mở: form trống + bỏ bản nháp (dữ liệu đã lưu chỉ bị thay khi bấm lưu)
+  const clearStep = () => {
+    clearOnboardingDraft(user, onboarding?.id, step);
+    setBlankSteps((set) => new Set(set).add(step));
+    setResetKey((k) => k + 1);
+  };
+
+  // Điền lại từ đầu: mọi bước có form đều trống, quay về bước 1
+  const restart = () => {
+    FORM_STEPS.forEach((item) => clearOnboardingDraft(user, onboarding?.id, item));
+    setBlankSteps(new Set(FORM_STEPS));
+    setResetKey((k) => k + 1);
+    setStep('shop');
+    setConfirmRestart(false);
+  };
 
   return (
     <SellerPage
@@ -129,13 +171,14 @@ function OnboardingScreen({ onNotify }) {
       <div className="wizard">
         <ol className="wizard__steps account-card">
           {STEPS.map((item, index) => {
-            const done = progress[item];
+            const done = shownProgress[item];
+            const refilling = unfilled(item);
             const reachable = item === 'shop' || Boolean(onboarding);
             return (
               <li key={item}>
                 <button
                   type="button"
-                  className={`wizard__step ${item === step ? 'wizard__step--active' : ''} ${done ? 'wizard__step--done' : ''}`}
+                  className={`wizard__step ${item === step ? 'wizard__step--active' : ''} ${done ? 'wizard__step--done' : ''} ${refilling ? 'wizard__step--refilling' : ''}`}
                   aria-current={item === step ? 'step' : undefined}
                   disabled={!reachable}
                   onClick={() => setStep(item)}
@@ -143,43 +186,68 @@ function OnboardingScreen({ onNotify }) {
                   <span className="wizard__num">{done ? <Icon name="check" size={14} /> : index + 1}</span>
                   <span className="wizard__label">
                     {t(`seller.onboarding.steps.${item}`)}
-                    <span className="cell-sub">{done ? t('seller.onboarding.done') : t(`seller.onboarding.stepHints.${item}`)}</span>
+                    <span className="cell-sub">{refilling ? t('seller.onboarding.refilling') : done ? t('seller.onboarding.done') : t(`seller.onboarding.stepHints.${item}`)}</span>
                   </span>
                 </button>
               </li>
             );
           })}
+          {onboarding && (
+            <li className="wizard__restart">
+              <button type="button" onClick={() => setConfirmRestart(true)}>
+                <Icon name="refresh" size={16} />
+                {t('seller.onboarding.restart')}
+              </button>
+            </li>
+          )}
         </ol>
 
         <section className="account-card wizard__panel" aria-labelledby="wizard-step-title">
-          <p className="wizard__counter">{t('seller.onboarding.stepOf', { current: stepIndex + 1, total: STEPS.length })}</p>
-          <h2 id="wizard-step-title" className="wizard__title">
-            {t(`seller.onboarding.steps.${step}`)}
-          </h2>
-          <div className="wizard__body" key={`${step}-${onboarding?.updatedAt ?? 'new'}`}>
+          <div className="wizard__head">
+            <div>
+              <p className="wizard__counter">{t('seller.onboarding.stepOf', { current: stepIndex + 1, total: STEPS.length })}</p>
+              <h2 id="wizard-step-title" className="wizard__title">
+                {t(`seller.onboarding.steps.${step}`)}
+              </h2>
+            </div>
+            {canClear && (
+              <button type="button" className="wizard__clear" onClick={clearStep}>
+                <Icon name="trash" size={15} />
+                {t('seller.onboarding.clearStep')}
+              </button>
+            )}
+          </div>
+          {blankSteps.has(step) && (
+            <p className="wizard__draft wizard__draft--info">
+              <Icon name="info" size={16} />
+              <span>{t('seller.onboarding.blankNote')}</span>
+            </p>
+          )}
+          <div className="wizard__body" key={`${step}-${onboarding?.updatedAt ?? 'new'}-${resetKey}`}>
             {step === 'shop' && (
               <ShopStep
+                blank={blankSteps.has('shop')}
                 onboarding={onboarding}
                 saving={saving}
                 onSave={(data) => run(() => (id ? updateShopProfile(id, data) : startOnboarding(data)), 'pickup')}
               />
             )}
             {step === 'pickup' && (
-              <PickupStep onboarding={onboarding} saving={saving} onBack={backOf('pickup')} onSave={(data) => run(() => savePickupAddress(id, data), nextOf('pickup'))} />
+              <PickupStep blank={blankSteps.has('pickup')} onboarding={onboarding} saving={saving} onBack={backOf('pickup')} onSave={(data) => run(() => savePickupAddress(id, data), nextOf('pickup'))} />
             )}
             {step === 'shipping' && (
-              <ShippingStep onboarding={onboarding} saving={saving} onBack={backOf('shipping')} onSave={(data) => run(() => configureShipping(id, data), nextOf('shipping'))} />
+              <ShippingStep onEmptyChange={setShippingEmpty} onboarding={onboarding} saving={saving} onBack={backOf('shipping')} onSave={(data) => run(() => configureShipping(id, data), nextOf('shipping'))} />
             )}
             {step === 'tax' && (
-              <TaxStep onboarding={onboarding} saving={saving} onBack={backOf('tax')} onSave={(data) => run(() => saveTaxProfile(id, data), nextOf('tax'))} />
+              <TaxStep blank={blankSteps.has('tax')} onboarding={onboarding} saving={saving} onBack={backOf('tax')} onSave={(data) => run(() => saveTaxProfile(id, data), nextOf('tax'))} />
             )}
             {step === 'identity' && (
-              <IdentityStep onboarding={onboarding} saving={saving} onBack={backOf('identity')} onSave={(data) => run(() => submitIdentity(id, data), nextOf('identity'))} />
+              <IdentityStep blank={blankSteps.has('identity')} onboarding={onboarding} saving={saving} onBack={backOf('identity')} onSave={(data) => run(() => submitIdentity(id, data), nextOf('identity'))} />
             )}
             {step === 'policies' && (
               <PolicyStep
                 policies={policies}
-                progress={progress}
+                progress={shownProgress}
                 saving={saving}
                 onSubmit={submit}
                 onBack={backOf('policies')}
@@ -189,6 +257,22 @@ function OnboardingScreen({ onNotify }) {
           </div>
         </section>
       </div>
+
+      <Dialog
+        open={confirmRestart}
+        onClose={() => setConfirmRestart(false)}
+        size="sm"
+        title={t('seller.onboarding.restartTitle')}
+        description={t('seller.onboarding.restartText')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmRestart(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button onClick={restart}>{t('seller.onboarding.restartConfirm')}</Button>
+          </>
+        }
+      />
     </SellerPage>
   );
 }

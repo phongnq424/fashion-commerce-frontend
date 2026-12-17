@@ -1095,6 +1095,129 @@ a.seller-stat:hover {
   font-weight: var(--fw-bold);
 }
 
+/* Bước đang điền lại (chưa lưu): số bước viền vàng, dòng phụ màu cảnh báo */
+.wizard__step--refilling .wizard__num {
+  border-color: var(--color-warning);
+  color: var(--color-warning);
+}
+
+.wizard__step--refilling .cell-sub {
+  color: var(--color-warning);
+  font-weight: var(--fw-semibold);
+}
+
+/* Đầu bảng bước: số bước + tiêu đề bên trái, nút "Xoá nội dung bước này" bên phải */
+.wizard__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.wizard__head .wizard__title {
+  margin-bottom: 0;
+}
+
+.wizard__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition), background-color var(--transition);
+}
+
+.wizard__clear:hover {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.wizard__clear:focus-visible,
+.wizard__restart button:focus-visible,
+.wizard__draft button:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Ghi chú bản nháp đã khôi phục / đang điền lại */
+.wizard__draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-soft);
+  color: var(--color-text);
+  font-size: var(--fs-sm);
+}
+
+.wizard__draft--info {
+  background: var(--color-brand-soft);
+}
+
+.wizard__draft svg {
+  flex-shrink: 0;
+  color: var(--color-brand);
+}
+
+.wizard__draft span {
+  flex: 1;
+  min-width: 200px;
+}
+
+.wizard__draft button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-brand);
+  font: inherit;
+  font-weight: var(--fw-semibold);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* "Điền lại từ đầu" ở cuối danh sách bước */
+.wizard__restart {
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.wizard__restart button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wizard__restart button:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
 .wizard__footer {
   padding-top: var(--space-4);
   border-top: 1px solid var(--color-border);
@@ -1112,39 +1235,148 @@ a.seller-stat:hover {
   margin-bottom: var(--space-1);
 }
 
-/* Ô link ảnh + ảnh xem trước */
+/* Chọn ảnh: nhãn trên, dưới là [khung xem trước] + [nút Tải lên/Đổi ảnh + ghi chú ngắn] */
 .image-field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  align-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.image-field__body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 .image-field__preview {
+  position: relative;
   display: grid;
   place-items: center;
-  /* đẩy xuống đúng bằng chiều cao nhãn + khoảng cách -> khung ngang hàng với ô nhập */
-  margin-top: calc(var(--fs-sm) * var(--lh-base) + var(--space-1));
+  flex-shrink: 0;
   overflow: hidden;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
   background: var(--color-surface-muted);
   color: var(--color-text-muted);
+  cursor: pointer;
+  transition: border-color var(--transition), color var(--transition);
+}
+
+.image-field__preview:hover {
+  border-color: var(--color-brand);
+  color: var(--color-brand);
+}
+
+/* Đã có ảnh: viền liền thay cho viền đứt */
+.image-field__preview:has(img) {
+  border-style: solid;
+  border-color: var(--color-border);
 }
 
 .image-field__preview--square {
-  width: 52px;
-  height: 52px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
 }
 
 .image-field__preview--wide {
-  width: 84px;
-  height: 52px;
+  width: 144px;
+  height: 72px;
 }
 
 .image-field__preview--card {
   width: 120px;
-  height: var(--control-height);
+  height: 76px;
+}
+
+.image-field__preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.image-field__preview.is-busy img {
+  opacity: 0.4;
+}
+
+.image-field__spinner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--color-brand-soft);
+  border-top-color: var(--color-brand);
+  border-radius: 50%;
+  animation: image-field-spin 0.8s linear infinite;
+}
+
+@keyframes image-field-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.image-field__side {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.image-field__pick {
+  gap: 6px;
+  cursor: pointer;
+}
+
+.image-field__pick[aria-disabled='true'] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.image-field__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+}
+
+.image-field__hint svg {
+  color: var(--color-success);
+}
+
+.image-field__view {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-brand);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.image-field__view:hover {
+  text-decoration: underline;
+}
+
+/* Ô file gốc ẩn nhưng vẫn nhận focus bằng phím Tab */
+.image-field__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.image-field__body:has(.image-field__input:focus-visible) .image-field__pick {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.image-field.is-error .image-field__preview {
+  border-color: var(--color-danger);
 }
 
 /* Danh sách ảnh (CCCD): các hàng cách đều, khung xem trước thẳng cột */

@@ -1,0 +1,353 @@
+/* =====================================================================
+   Admin /orders/:orderId — Chi tiết đơn hàng
+     [ 5 ô tóm tắt: ngày đặt | thanh toán | trạng thái TT | đơn con | tổng ]
+     [ Đơn con theo shop (danh sách hàng + tổng phụ) ][ Người mua | Thanh toán ]
+   ===================================================================== */
+
+/* ---------- Ô tóm tắt ---------- */
+.order-facts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.order-fact {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+.order-fact + .order-fact {
+  border-left: 1px solid var(--color-border);
+}
+
+.order-fact dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.order-fact dd {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.order-fact--total dd {
+  color: var(--color-brand);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+}
+
+/* ---------- Bố cục ---------- */
+.order-detail {
+  margin-top: var(--space-4);
+}
+
+.order-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-soft);
+  color: var(--color-text);
+  font-size: var(--fs-sm);
+}
+
+.order-note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-brand);
+}
+
+/* ---------- Đơn con theo shop ---------- */
+.order-shop {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.order-shop__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+}
+
+.order-shop__code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.order-shop__code-label {
+  color: var(--color-text-muted);
+}
+
+.order-shop__code code {
+  font-weight: var(--fw-bold);
+  color: var(--color-text);
+}
+
+.order-items {
+  display: grid;
+  margin: 0;
+  padding: 0 var(--space-5);
+  list-style: none;
+}
+
+.order-item {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+}
+
+.order-item + .order-item {
+  border-top: 1px dashed var(--color-border);
+}
+
+.order-item__thumb {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.order-item__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.order-item__info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.order-item__name {
+  margin: 0;
+  font-weight: var(--fw-semibold);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-item__meta {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+}
+
+.order-item__qty {
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.order-item__total {
+  min-width: 96px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Tổng phụ của đơn con: căn phải, gọn */
+.order-shop__foot {
+  display: grid;
+  justify-content: end;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--fs-sm);
+}
+
+.order-shop__foot > div {
+  display: grid;
+  grid-template-columns: 160px 120px;
+  gap: var(--space-3);
+}
+
+.order-shop__foot dt {
+  color: var(--color-text-muted);
+}
+
+.order-shop__foot dd {
+  margin: 0;
+  text-align: right;
+}
+
+/* ---------- Cột phải: dòng "nhãn ....... giá trị" ---------- */
+.order-contact {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.order-contact li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.order-contact svg {
+  margin-top: 2px;
+  color: var(--color-text-muted);
+}
+
+.order-buyer-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  font-style: italic;
+}
+
+.order-buyer-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.order-money {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.order-money > div,
+.order-shop__foot > div {
+  align-items: baseline;
+}
+
+.order-money > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.order-money dt {
+  color: var(--color-text-muted);
+}
+
+.order-money dd {
+  margin: 0;
+  text-align: right;
+  font-weight: var(--fw-semibold);
+}
+
+.order-money__codes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.order-money__codes code {
+  padding: 1px 6px;
+  border: 1px dashed var(--color-brand);
+  border-radius: 4px;
+  color: var(--color-brand);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+}
+
+.is-discount dd {
+  color: var(--color-success);
+}
+
+/* Dòng tổng: kẻ ngăn phía trên, chữ to hơn */
+.order-money > .is-total,
+.order-shop__foot > .is-total {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.order-money > .is-total dt,
+.order-shop__foot > .is-total dt {
+  color: var(--color-text);
+  font-weight: var(--fw-semibold);
+}
+
+.order-money > .is-total dd,
+.order-shop__foot > .is-total dd {
+  color: var(--color-brand);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+}
+
+.order-paid {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-4) 0 0;
+  color: var(--color-success);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+@media (max-width: 1200px) {
+  .order-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .order-fact:nth-child(4) {
+    border-left: none;
+  }
+
+  .order-fact:nth-child(n + 4) {
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+@media (max-width: 700px) {
+  .order-item {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+  }
+
+  .order-item__qty {
+    grid-column: 2;
+  }
+
+  .order-item__total {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

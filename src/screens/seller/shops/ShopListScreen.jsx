@@ -59,7 +59,7 @@ function ShopListScreen() {
             icon="store"
             title={t('seller.noShop.title')}
             text={t('seller.noShop.text')}
-            action={<Button as={Link} to="/seller">{t('seller.noShop.start')}</Button>}
+            action={<Button as={Link} to="/seller">{['DRAFT', 'REJECTED'].includes(onboarding?.status) ? t('seller.welcome.continue') : t('seller.noShop.start')}</Button>}
           />
         </div>
       ) : (
@@ -81,7 +81,7 @@ function ShopListScreen() {
                   </span>
                 ))}
               </div>
-              <p className="cell-sub">{t('seller.shops.activatedAt', { date: formatDateTime(shop.activatedAt, language) })}</p>
+              {shop.activatedAt && <p className="cell-sub">{t('seller.shops.activatedAt', { date: formatDateTime(shop.activatedAt, language) })}</p>}
               <Button
                 variant={shop.id === shopId ? 'outline' : 'primary'}
                 fullWidth

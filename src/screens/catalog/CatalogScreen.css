@@ -260,12 +260,56 @@
 }
 
 .catalog-check input {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-items: center;
   width: 18px;
   height: 18px;
   margin: 0;
   flex-shrink: 0;
-  accent-color: var(--color-brand);
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 5px;
+  background: var(--color-surface);
   cursor: pointer;
+  transition: background-color var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+/* Dấu ✓ vẽ bằng viền xoay, chỉ hiện khi đã chọn */
+.catalog-check input::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform 120ms ease;
+}
+
+.catalog-check input:checked {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+}
+
+.catalog-check input:checked::after {
+  transform: rotate(45deg) scale(1);
+}
+
+.catalog-check input:hover,
+.catalog-check:hover input {
+  border-color: var(--color-brand);
+}
+
+.catalog-check input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-brand-soft);
+  border-color: var(--color-brand);
+}
+
+.catalog-check:has(input:checked) > span {
+  color: var(--color-brand);
+  font-weight: var(--fw-semibold);
 }
 
 .catalog-check:hover span {

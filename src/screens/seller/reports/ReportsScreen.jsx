@@ -3,19 +3,20 @@ import Button from '../../../components/common/Button';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
 import Input from '../../../components/common/Input';
+import StatusBadge from '../../../components/common/StatusBadge';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
 import { downloadFinanceCsv, getOrderStatusReport, getSalesReport, getTopProducts } from '../../../services/seller/financeService';
 import { formatPrice } from '../../../utils/format';
+import { statusTone } from '../../../utils/status';
+import './ReportsScreen.css';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 
 const isoDate = (date) => date.toISOString().slice(0, 10);
-const defaultPeriod = () => {
-  const to = new Date();
-  const from = new Date(Date.now() - 29 * 86400000);
-  return { from: isoDate(from), to: isoDate(to) };
-};
+const PRESETS = [7, 30, 90];
+const presetPeriod = (days) => ({ from: isoDate(new Date(Date.now() - (days - 1) * 86400000)), to: isoDate(new Date()) });
+const defaultPeriod = () => presetPeriod(30);
 
 function ReportsPanel({ shopId, onNotify }) {
   const { t, language } = useLanguage();
@@ -53,18 +54,37 @@ function ReportsPanel({ shopId, onNotify }) {
   };
 
   const maxDaily = Math.max(1, ...(data?.sales.daily ?? []).map((d) => d.netRevenueMinor));
+  const totalStatuses = Math.max(1, ...(data?.statuses ?? []).map((row) => row.count));
+  const activePreset = PRESETS.find((days) => {
+    const p = presetPeriod(days);
+    return p.from === period.from && p.to === period.to;
+  });
 
   return (
-    <>
-      <section className="account-card">
-        <div className="seller-form__row" style={{ alignItems: 'end' }}>
+    <div className="reports">
+      {/* Thanh công cụ: chọn nhanh 7/30/90 ngày, hoặc tự chọn ngày; xuất CSV bên phải */}
+      <section className="account-card reports-toolbar">
+        <div className="reports-toolbar__presets" role="group" aria-label={t('market.reports.period')}>
+          {PRESETS.map((days) => (
+            <button
+              key={days}
+              type="button"
+              className="reports-preset"
+              aria-pressed={activePreset === days}
+              onClick={() => setPeriod(presetPeriod(days))}
+            >
+              {t('market.reports.lastDays', { count: days })}
+            </button>
+          ))}
+        </div>
+        <div className="reports-toolbar__dates">
           <Input label={t('market.reports.from')} type="date" value={period.from} max={period.to} onChange={(e) => setPeriod((p) => ({ ...p, from: e.target.value }))} />
           <Input label={t('market.reports.to')} type="date" value={period.to} min={period.from} onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value }))} />
-          <Button variant="outline" onClick={exportCsv}>
-            <Icon name="arrowDown" size={16} />
-            {t('market.reports.exportCsv')}
-          </Button>
         </div>
+        <Button variant="outline" className="reports-toolbar__export" onClick={exportCsv}>
+          <Icon name="arrowDown" size={16} />
+          {t('market.reports.exportCsv')}
+        </Button>
       </section>
 
       {status === 'loading' && <div className="account-skeleton" />}
@@ -73,30 +93,38 @@ function ReportsPanel({ shopId, onNotify }) {
 
       {status === 'success' && (
         <>
-          <section className="account-card">
-            <ul className="seller-stats">
-              {[
-                ['gross', data.sales.finance.grossSalesMinor],
-                ['fee', data.sales.finance.platformFeeMinor - data.sales.finance.feeReversedMinor],
-                ['refunded', data.sales.finance.refundedMinor],
-                ['net', data.sales.finance.netRevenueMinor],
-              ].map(([id, value]) => (
-                <li key={id}><div className="seller-stat"><span className="seller-stat__value">{price(value)}</span><span className="seller-stat__label">{t(`market.reports.${id}`)}</span></div></li>
-              ))}
-              {[
-                ['placed', data.sales.orders.placed],
-                ['completed', data.sales.orders.completed],
-                ['cancelled', data.sales.orders.cancelled],
-                ['returned', data.sales.orders.returned],
-              ].map(([id, value]) => (
-                <li key={id}><div className="seller-stat"><span className="seller-stat__value">{value}</span><span className="seller-stat__label">{t(`market.reports.orders.${id}`)}</span></div></li>
-              ))}
-            </ul>
-            <p className="account-muted">{t('market.reports.aov', { value: price(data.sales.orders.averageCompletedOrderMinor) })}</p>
-          </section>
+          <div className="reports-grid">
+            <ReportCard icon="wallet" title={t('market.reports.revenueTitle')}>
+              <ul className="reports-kpis">
+                {[
+                  ['gross', data.sales.finance.grossSalesMinor, 'tag'],
+                  ['fee', data.sales.finance.platformFeeMinor - data.sales.finance.feeReversedMinor, 'receipt'],
+                  ['refunded', data.sales.finance.refundedMinor, 'swap'],
+                  ['net', data.sales.finance.netRevenueMinor, 'wallet'],
+                ].map(([id, value, icon]) => (
+                  <Kpi key={id} icon={icon} value={price(value)} label={t(`market.reports.${id}`)} />
+                ))}
+              </ul>
+            </ReportCard>
+            <ReportCard
+              icon="bag"
+              title={t('market.reports.ordersTitle')}
+              aside={<span className="reports-aov">{t('market.reports.aov', { value: price(data.sales.orders.averageCompletedOrderMinor) })}</span>}
+            >
+              <ul className="reports-kpis">
+                {[
+                  ['placed', data.sales.orders.placed, 'receipt'],
+                  ['completed', data.sales.orders.completed, 'check'],
+                  ['cancelled', data.sales.orders.cancelled, 'close'],
+                  ['returned', data.sales.orders.returned, 'swap'],
+                ].map(([id, value, icon]) => (
+                  <Kpi key={id} icon={icon} value={value} label={t(`market.reports.orders.${id}`)} />
+                ))}
+              </ul>
+            </ReportCard>
+          </div>
 
-          <section className="account-card seller-card">
-            <h2 className="account-card__title seller-section-title"><Icon name="clock" size={18} />{t('market.reports.daily')}</h2>
+          <ReportCard icon="clock" title={t('market.reports.daily')} flush>
             <div className="seller-table-wrap">
               <table className="seller-table">
                 <thead>
@@ -106,7 +134,7 @@ function ReportsPanel({ shopId, onNotify }) {
                     <th className="num">{t('market.reports.gross')}</th>
                     <th className="num">{t('market.reports.fee')}</th>
                     <th className="num">{t('market.reports.net')}</th>
-                    <th style={{ width: '30%' }} />
+                    <th className="reports-bar-col" aria-hidden="true" />
                   </tr>
                 </thead>
                 <tbody>
@@ -117,20 +145,19 @@ function ReportsPanel({ shopId, onNotify }) {
                       <td className="num">{price(d.grossSalesMinor)}</td>
                       <td className="num">{price(d.platformFeeMinor)}</td>
                       <td className="num"><strong>{price(d.netRevenueMinor)}</strong></td>
-                      <td>
-                        <span aria-hidden="true" style={{ display: 'block', height: 8, borderRadius: 4, background: 'var(--color-primary, currentColor)', width: `${Math.max(0, (d.netRevenueMinor / maxDaily) * 100)}%` }} />
+                      <td aria-hidden="true">
+                        <span className="reports-bar"><span style={{ width: `${Math.max(0, (d.netRevenueMinor / maxDaily) * 100)}%` }} /></span>
                       </td>
                     </tr>
                   ))}
-                  {data.sales.daily.length === 0 && <tr><td colSpan={6} className="seller-table__empty">{t('market.reports.empty')}</td></tr>}
+                  {data.sales.daily.length === 0 && <tr><td colSpan={6}><ReportEmpty text={t('market.reports.empty')} /></td></tr>}
                 </tbody>
               </table>
             </div>
-          </section>
+          </ReportCard>
 
-          <div className="seller-grid-2">
-            <section className="account-card seller-card">
-              <h2 className="account-card__title seller-section-title"><Icon name="star" size={18} />{t('market.reports.topProducts')}</h2>
+          <div className="reports-grid reports-grid--wide">
+            <ReportCard icon="star" title={t('market.reports.topProducts')} flush>
               <div className="seller-table-wrap">
                 <table className="seller-table">
                   <thead>
@@ -148,23 +175,65 @@ function ReportsPanel({ shopId, onNotify }) {
                         <td className="num">{price(p.netItemRevenueMinor)}</td>
                       </tr>
                     ))}
-                    {data.top.length === 0 && <tr><td colSpan={3} className="seller-table__empty">{t('market.reports.empty')}</td></tr>}
+                    {data.top.length === 0 && <tr><td colSpan={3}><ReportEmpty text={t('market.reports.empty')} /></td></tr>}
                   </tbody>
                 </table>
               </div>
-            </section>
-            <section className="account-card seller-card">
-              <h2 className="account-card__title seller-section-title"><Icon name="receipt" size={18} />{t('market.reports.orderStatuses')}</h2>
-              <ul className="seller-stats">
-                {data.statuses.map((row) => (
-                  <li key={row.status}><div className="seller-stat"><span className="seller-stat__value">{row.count}</span><span className="seller-stat__label">{t(`shopOrderStatus.${row.status}`, { defaultValue: row.status })}</span></div></li>
-                ))}
-              </ul>
-            </section>
+            </ReportCard>
+
+            {/* Trạng thái đơn: mỗi dòng = huy hiệu + số đơn + thanh tỉ lệ (không dùng ô vuông -> không bị xuống dòng) */}
+            <ReportCard icon="receipt" title={t('market.reports.orderStatuses')}>
+              {data.statuses.length === 0 ? (
+                <ReportEmpty text={t('market.reports.empty')} />
+              ) : (
+                <ul className="reports-statuses">
+                  {data.statuses.map((row) => (
+                    <li key={row.status} className="reports-status">
+                      <StatusBadge tone={statusTone(row.status)}>{t(`shopOrderStatus.${row.status}`, { defaultValue: row.status })}</StatusBadge>
+                      <strong className="reports-status__count">{row.count}</strong>
+                      <span className="reports-bar reports-status__bar" aria-hidden="true">
+                        <span style={{ width: `${(row.count / totalStatuses) * 100}%` }} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </ReportCard>
           </div>
         </>
       )}
-    </>
+    </div>
+  );
+}
+
+function ReportCard({ icon, title, aside, flush = false, children }) {
+  return (
+    <section className={`account-card reports-card${flush ? ' reports-card--flush' : ''}`}>
+      <header className="reports-card__head">
+        <h2 className="account-card__title"><Icon name={icon} size={18} />{title}</h2>
+        {aside}
+      </header>
+      <div className="reports-card__body">{children}</div>
+    </section>
+  );
+}
+
+function Kpi({ icon, value, label }) {
+  return (
+    <li className="reports-kpi">
+      <span className="reports-kpi__icon"><Icon name={icon} size={16} /></span>
+      <span className="reports-kpi__label">{label}</span>
+      <strong className="reports-kpi__value">{value}</strong>
+    </li>
+  );
+}
+
+function ReportEmpty({ text }) {
+  return (
+    <p className="reports-empty">
+      <Icon name="doc" size={20} />
+      {text}
+    </p>
   );
 }
 

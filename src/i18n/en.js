@@ -697,6 +697,16 @@ const en = {
       server: 'The server could not process the request. Please try again later.',
     },
   },
+  // "Related shops" block on the search page (screens/search/components/ShopResults)
+  searchShops: {
+    title: 'Shops related to',
+    more: 'More results ({count})',
+    less: 'Show less',
+    products: '{count} products',
+    sold: '{count} sold',
+    soldShort: '{count} sold',
+    topProducts: 'Top products from {name}',
+  },
   // Storefront page /shop/:shopId (screens/shop)
   shopPage: {
     tabsLabel: 'Shop sections',

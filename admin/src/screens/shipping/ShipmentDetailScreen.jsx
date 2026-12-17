@@ -11,6 +11,7 @@ import { formatPrice } from '@shared/utils/format';
 import { formatDateTime, statusTone } from '@shared/utils/status';
 import AdminPage from '../components/AdminPage';
 import { ListState, ReasonDialog, useErrorText } from '../components/AdminParts';
+import './ShipmentDetailScreen.css';
 
 /**
  * /shipping/:shipmentId — Chi tiết 1 vận đơn cho vận hành nền tảng.
@@ -85,56 +86,77 @@ function ShipmentDetailScreen({ onNotify }) {
         )
       }
     >
-      <div className="admin-detail">
-        <div className="admin-detail__main">
-          {simulatable && (
-            <section className="account-card">
-              <h2 className="account-card__title admin-section-title"><Icon name="truck" size={18} />{t('market.admin.shipping.simulateTitle')}</h2>
-              <p className="account-muted">{t('market.admin.shipping.simulateText')}</p>
-              <div className="admin-form-row">
-                <Select
-                  label={t('market.admin.shipping.newStatus')}
-                  options={SIMULATABLE_EVENTS.map((code) => ({ id: code, name: t(`seller.shipmentStatus.${code}`) }))}
-                  value={event.providerStatus}
-                  onChange={(value) => setEvent({ ...event, providerStatus: value })}
-                />
-                <Input label={t('market.admin.shipping.location')} value={event.location} maxLength={200} onChange={(e) => setEvent({ ...event, location: e.target.value })} />
-                <Input label={t('market.admin.shipping.description')} value={event.description} maxLength={500} onChange={(e) => setEvent({ ...event, description: e.target.value })} />
-                <Input label={t('market.admin.shipping.eventId')} hint={t('market.admin.shipping.eventIdHint')} value={event.externalEventId} maxLength={120} onChange={(e) => setEvent({ ...event, externalEventId: e.target.value })} />
-              </div>
-              <div className="admin-form-actions">
-                <Button
-                  disabled={busy || !event.providerStatus}
-                  onClick={async () => {
-                    if (await run(() => simulateShipmentEvent(s.id, event), 'market.admin.shipping.simulated')) setEvent({ ...event, externalEventId: '', description: '' });
-                  }}
-                >
-                  {t('market.admin.shipping.simulate')}
-                </Button>
-              </div>
-            </section>
-          )}
+      {/* Thẻ tóm tắt: mã vận đơn nổi bật + các chỉ số chính xếp thành ô ngang hàng */}
+      <section className="account-card ship-summary">
+        <div className="ship-summary__lead">
+          <span className="ship-summary__icon"><Icon name="truck" size={22} /></span>
+          <div className="ship-summary__id">
+            <span className="ship-summary__label">{t('returns.trackingNumber')}</span>
+            <code className="ship-summary__tracking">{s.trackingNumber ?? '—'}</code>
+          </div>
+          <StatusBadge tone={statusTone(s.requestState)}>
+            {t(`seller.orders.panel.requestStates.${s.requestState}`, { defaultValue: s.requestState })}
+          </StatusBadge>
+        </div>
+        <dl className="ship-facts">
+          <Fact label={t('seller.orders.panel.providerStatus')}>
+            {s.lastProviderStatus ? <code className="ship-code">{s.lastProviderStatus}</code> : '—'}
+          </Fact>
+          <Fact label={t('seller.orders.columns.status')}>
+            {t(`shopOrderStatus.${s.shopOrderStatus}`, { defaultValue: s.shopOrderStatus })}
+          </Fact>
+          <Fact label={t('seller.orders.panel.providerFee')}>
+            {s.providerFeeMinor != null ? formatPrice(s.providerFeeMinor, language) : '—'}
+          </Fact>
+          <Fact label={t('seller.cod.codStatus')}>
+            {s.codStatus ? <StatusBadge tone={statusTone(s.codStatus)}>{t(`seller.codStatus.${s.codStatus}`)}</StatusBadge> : '—'}
+          </Fact>
+          <Fact label={t('seller.orders.times.deliveredAt')}>
+            {s.deliveredAt ? formatDateTime(s.deliveredAt, language) : '—'}
+          </Fact>
+        </dl>
+        {s.lastProviderError && (
+          <p className="ship-callout ship-callout--danger">
+            <Icon name="alert" size={16} />
+            <span><strong>{t('market.admin.shipping.lastError')}:</strong> {s.lastProviderError}</span>
+          </p>
+        )}
+        {s.providerMode !== 'MANUAL' && (
+          <p className="ship-callout">
+            <Icon name="info" size={16} />
+            <span>{t('seller.orders.panel.sandboxNote')}</span>
+          </p>
+        )}
+      </section>
 
+      <div className="admin-detail ship-detail">
+        <div className="admin-detail__main">
           <section className="account-card">
             <h2 className="account-card__title admin-section-title"><Icon name="clock" size={18} />{t('market.admin.shipping.events')}</h2>
             {data.events.length === 0 ? (
-              <p className="account-muted">{t('market.admin.empty')}</p>
+              <p className="ship-empty">{t('market.admin.empty')}</p>
             ) : (
-              <ol className="timeline">
+              <ol className="ship-timeline">
                 {[...data.events].reverse().map((e) => (
-                  <li key={e.id} className="timeline__item">
-                    <p className="timeline__title">{t(`seller.shipmentStatus.${e.status}`, { defaultValue: e.status })}</p>
-                    {(e.location || e.description) && <p className="account-muted">{[e.location, e.description].filter(Boolean).join(' · ')}</p>}
-                    <time className="timeline__time">{formatDateTime(e.occurredAt, language)}</time>
+                  <li key={e.id} className="ship-timeline__item">
+                    <div className="ship-timeline__head">
+                      <p className="ship-timeline__title">{t(`seller.shipmentStatus.${e.status}`, { defaultValue: e.status })}</p>
+                      <time className="ship-timeline__time">{formatDateTime(e.occurredAt, language)}</time>
+                    </div>
+                    {(e.location || e.description) && (
+                      <p className="ship-timeline__text">{[e.location, e.description].filter(Boolean).join(' · ')}</p>
+                    )}
                   </li>
                 ))}
               </ol>
             )}
           </section>
 
-          <section className="account-card admin-card">
-            <h2 className="account-card__title admin-section-title"><Icon name="doc" size={18} />{t('market.admin.shipping.inbox')}</h2>
-            <p className="account-muted">{t('market.admin.shipping.inboxText')}</p>
+          <section className="account-card admin-card ship-inbox">
+            <header className="ship-inbox__head">
+              <h2 className="account-card__title"><Icon name="doc" size={18} />{t('market.admin.shipping.inbox')}</h2>
+              <p className="account-muted">{t('market.admin.shipping.inboxText')}</p>
+            </header>
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
@@ -162,24 +184,37 @@ function ShipmentDetailScreen({ onNotify }) {
         </div>
 
         <aside className="admin-detail__side">
-          <section className="account-card">
-            <h2 className="account-card__title admin-section-title"><Icon name="truck" size={18} />{t('seller.orders.shipmentTitle')}</h2>
-            <dl className="checkout-review">
-              <div className="checkout-review__row"><dt>{t('seller.orders.panel.requestState')}</dt><dd><StatusBadge tone={statusTone(s.requestState)}>{t(`seller.orders.panel.requestStates.${s.requestState}`, { defaultValue: s.requestState })}</StatusBadge></dd></div>
-              <div className="checkout-review__row"><dt>{t('returns.trackingNumber')}</dt><dd>{s.trackingNumber ?? '—'}</dd></div>
-              <div className="checkout-review__row"><dt>{t('seller.orders.panel.providerStatus')}</dt><dd>{s.lastProviderStatus ?? '—'}</dd></div>
-              {s.lastProviderError && <div className="checkout-review__row"><dt>{t('market.admin.shipping.lastError')}</dt><dd>{s.lastProviderError}</dd></div>}
-              <div className="checkout-review__row"><dt>{t('seller.orders.panel.providerFee')}</dt><dd>{s.providerFeeMinor != null ? formatPrice(s.providerFeeMinor, language) : '—'}</dd></div>
-              <div className="checkout-review__row"><dt>{t('seller.orders.columns.status')}</dt><dd>{t(`shopOrderStatus.${s.shopOrderStatus}`, { defaultValue: s.shopOrderStatus })}</dd></div>
-              <div className="checkout-review__row"><dt>{t('seller.cod.codStatus')}</dt><dd>{s.codStatus ? t(`seller.codStatus.${s.codStatus}`) : '—'}</dd></div>
-              {s.deliveredAt && <div className="checkout-review__row"><dt>{t('seller.orders.times.deliveredAt')}</dt><dd>{formatDateTime(s.deliveredAt, language)}</dd></div>}
-            </dl>
-            {s.providerMode !== 'MANUAL' && <p className="account-muted">{t('seller.orders.panel.sandboxNote')}</p>}
-          </section>
+          {simulatable && (
+            <section className="account-card ship-simulate">
+              <h2 className="account-card__title"><Icon name="bolt" size={18} />{t('market.admin.shipping.simulateTitle')}</h2>
+              <p className="ship-simulate__text">{t('market.admin.shipping.simulateText')}</p>
+              <form
+                className="ship-simulate__form"
+                onSubmit={async (ev) => {
+                  ev.preventDefault();
+                  if (await run(() => simulateShipmentEvent(s.id, event), 'market.admin.shipping.simulated')) setEvent({ ...event, externalEventId: '', description: '' });
+                }}
+              >
+                <Select
+                  label={t('market.admin.shipping.newStatus')}
+                  options={SIMULATABLE_EVENTS.map((code) => ({ id: code, name: t(`seller.shipmentStatus.${code}`) }))}
+                  value={event.providerStatus}
+                  onChange={(value) => setEvent({ ...event, providerStatus: value })}
+                />
+                <Input label={t('market.admin.shipping.location')} value={event.location} maxLength={200} onChange={(e) => setEvent({ ...event, location: e.target.value })} />
+                <Input label={t('market.admin.shipping.description')} value={event.description} maxLength={500} onChange={(e) => setEvent({ ...event, description: e.target.value })} />
+                <Input label={t('market.admin.shipping.eventId')} hint={t('market.admin.shipping.eventIdHint')} value={event.externalEventId} maxLength={120} onChange={(e) => setEvent({ ...event, externalEventId: e.target.value })} />
+                <Button type="submit" fullWidth disabled={busy || !event.providerStatus}>
+                  <Icon name="send" size={16} />
+                  {t('market.admin.shipping.simulate')}
+                </Button>
+              </form>
+            </section>
+          )}
 
           <section className="account-card">
             <h2 className="account-card__title admin-section-title"><Icon name="flag" size={18} />{t('market.admin.nav.shippingDisputes')}</h2>
-            {data.disputes.length === 0 && <p className="account-muted">{t('market.admin.empty')}</p>}
+            {data.disputes.length === 0 && <p className="ship-empty">{t('market.admin.empty')}</p>}
             <ul className="admin-disputes">
               {data.disputes.map((d) => (
                 <li key={d.id}>
@@ -215,6 +250,15 @@ function ShipmentDetailScreen({ onNotify }) {
         }}
       />
     </AdminPage>
+  );
+}
+
+function Fact({ label, children }) {
+  return (
+    <div className="ship-fact">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
   );
 }
 

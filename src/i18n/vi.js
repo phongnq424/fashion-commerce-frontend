@@ -694,6 +694,16 @@ const vi = {
       server: 'Máy chủ chưa thể xử lý yêu cầu. Vui lòng thử lại sau.',
     },
   },
+  // Khối "Shop liên quan" ở trang tìm kiếm (screens/search/components/ShopResults)
+  searchShops: {
+    title: 'Shop liên quan đến',
+    more: 'Thêm kết quả ({count})',
+    less: 'Thu gọn',
+    products: '{count} sản phẩm',
+    sold: 'Đã bán {count}',
+    soldShort: 'Đã bán {count}',
+    topProducts: 'Sản phẩm nổi bật của {name}',
+  },
   // Trang gian hàng /shop/:shopId (screens/shop)
   shopPage: {
     tabsLabel: 'Mục trong gian hàng',

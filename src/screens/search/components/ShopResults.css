@@ -121,7 +121,10 @@
 
 .shop-result__meta {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
+  white-space: nowrap;
   gap: var(--space-2);
   font-size: var(--fs-sm);
   color: var(--color-text-muted);
@@ -236,18 +239,20 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  min-height: calc(var(--lh-snug) * 2em); /* luôn chiếm 2 dòng -> giá các thẻ cùng một hàng */
 }
 
 .shop-result__product:hover .shop-result__product-name {
   color: var(--color-brand);
 }
 
+/* Giá + đã bán xếp dọc, luôn dính đáy thẻ -> các thẻ thẳng hàng dù tên SP dài/ngắn, có/không có lượt bán */
 .shop-result__product-foot {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  margin-top: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: var(--space-1);
 }
 
 .shop-result__price {

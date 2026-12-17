@@ -22,7 +22,7 @@ function RequireShop({ children }) {
           text={pending ? t('seller.noShop.pendingText') : t('seller.noShop.text')}
           action={
             <Button as={Link} to={pending ? '/seller/register/status' : '/seller'}>
-              {pending ? t('seller.noShop.viewStatus') : t('seller.noShop.start')}
+              {pending ? t('seller.noShop.viewStatus') : ['DRAFT', 'REJECTED'].includes(onboarding?.status) ? t('seller.welcome.continue') : t('seller.noShop.start')}
             </Button>
           }
         />
