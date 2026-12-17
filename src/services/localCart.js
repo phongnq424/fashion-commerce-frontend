@@ -1,10 +1,9 @@
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
 /**
- * Giỏ hàng lưu trong trình duyệt (localStorage), dùng khi:
- *   - khách CHƯA đăng nhập (Backend chỉ cho giỏ hàng khi đã đăng nhập), hoặc
- *   - sản phẩm mock (id p001...) không có variantId nên không gửi lên Backend được.
- * Khi khách đăng nhập, CartProvider tự chuyển các dòng có variantId lên giỏ Backend.
+ * Giỏ hàng lưu trong trình duyệt (localStorage). Từ khi bắt buộc đăng nhập mới thêm được vào giỏ,
+ * phần này chỉ còn để chuyển giỏ cũ (lưu từ bản trước) lên Backend khi đăng nhập, rồi xoá đi.
+ * Đăng xuất -> CartProvider gọi clearLocalCart().
  */
 
 function read(key, fallback) {
@@ -31,6 +30,14 @@ export function readLocalCart() {
 
 export function writeLocalCart(items) {
   write(STORAGE_KEYS.cart, items);
+}
+
+export function clearLocalCart() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.cart);
+  } catch {
+    // bỏ qua (chế độ ẩn danh)
+  }
 }
 
 // Nhãn hiển thị của variant ({ size: 'M', color: 'Đỏ đô' }), vì giỏ Backend chỉ trả MÃ option.

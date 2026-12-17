@@ -52,6 +52,7 @@ import SellerStaffScreen from './screens/seller/shop/StaffScreen';
 import OwnershipScreen from './screens/seller/shop/OwnershipScreen';
 import { useLanguage } from './hooks/useLanguage';
 import { useCart } from './hooks/useCart';
+import { useAuth } from './hooks/useAuth';
 
 // Mỗi lần đổi trang thì cuộn lên đầu.
 // Link có # (vd "/#lookbook") -> cuộn tới phần có id tương ứng.
@@ -93,6 +94,7 @@ function App() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const { addItem, selectedItems } = useCart();
+  const { openAuth } = useAuth();
   const [notice, setNotice] = useState(null); // { id, type, message } | null
   // Trang thanh toán có bố cục riêng (logo + 2 cột), không hiện Header / Footer của site
   const { pathname } = useLocation();
@@ -111,6 +113,8 @@ function App() {
   // Lỗi Backend -> báo bằng chữ
   const notifyCartError = useCallback(
     (error) => {
+      // Đã đăng xuất trong lúc chờ Backend -> kết quả cũ bị bỏ qua, không cần báo lỗi
+      if (error?.code === 'CART_SESSION_CHANGED') return;
       console.error(error);
       notify('error', t(CART_ERROR_KEYS[error?.code] ?? 'cart.errors.generic'));
     },
@@ -125,6 +129,12 @@ function App() {
       let result;
       try {
         result = await addItem(product, options);
+        // Chưa đăng nhập -> không cho thêm vào giỏ, mở popup đăng nhập
+        if (result.status === 'needsLogin') {
+          notify('info', t('cart.loginRequired'));
+          openAuth('login');
+          return;
+        }
         // Thẻ sản phẩm có nhiều size/màu -> mở trang chi tiết để khách chọn
         if (result.status === 'needsOptions') {
           notify('info', t('cart.chooseOptions', { name: product.name }));
@@ -146,7 +156,7 @@ function App() {
       else if (options.size) message = t('productDetail.added', params);
       setNotice({ id: Date.now(), type: 'success', message });
     },
-    [addItem, navigate, notify, notifyCartError, t],
+    [addItem, navigate, notify, notifyCartError, openAuth, t],
   );
 
   // Nút "Thanh toán" (popup giỏ hàng + trang giỏ hàng) -> trang thanh toán /checkout

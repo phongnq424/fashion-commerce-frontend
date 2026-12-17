@@ -102,7 +102,7 @@ function CartScreen({ onCheckout, onCartError, onNotify }) {
           {items.length > 0 && <p className="cart-page__count">{t('cart.count', { count: items.length })}</p>}
         </header>
 
-        {!user && items.length > 0 && (
+        {!user && (
           <p className="cart-page__hint">
             <Icon name="info" size={18} />
             <span>{t('cart.guestHint')}</span>
