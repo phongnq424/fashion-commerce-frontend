@@ -406,7 +406,7 @@ const vi = {
     badgeNew: 'Mới',
     badgeSale: '-{percent}%',
     salePrice: 'Giá khuyến mãi',
-    originalPrice: 'Giá gốc',
+    originalPrice: 'Giá trước giảm',
     price: 'Giá',
     addToWishlist: 'Thêm {name} vào yêu thích',
     removeFromWishlist: 'Bỏ {name} khỏi yêu thích',

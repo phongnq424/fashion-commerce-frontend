@@ -71,6 +71,7 @@ function CreateForm({ shopId, onNotify }) {
   const navigate = useNavigate();
   const categories = useCategoryOptions();
   const [basic, setBasic] = useState(EMPTY);
+  const [autoSkuPrefix] = useState(() => `SP${crypto.randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`);
   const [images, setImages] = useState([]); // [{ id, url, primary }]
   const previews = useRef([]);
   useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
@@ -157,7 +158,7 @@ function CreateForm({ shopId, onNotify }) {
         </section>
         <section className="account-card">
           <h2 className="account-card__title seller-section-title">{t('seller.productForm.variantsTitle')}</h2>
-          <VariantBuilder productCode={basic.sellerProductCode || basic.name} onChange={setMatrix} error={errors.variants} />
+          <VariantBuilder productCode={basic.sellerProductCode || autoSkuPrefix} onChange={setMatrix} error={errors.variants} />
         </section>
       </div>
       <aside className="seller-detail__side product-side">
