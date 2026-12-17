@@ -74,6 +74,11 @@ function CartOptionEditor({ item, onSave, onClose }) {
     };
   }, [onClose]);
 
+  // Mở popup / tải xong lựa chọn -> cuộn vừa đủ để cả khung hiện trong màn hình
+  useEffect(() => {
+    panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [product, loadError]);
+
   const sizes = product?.sizes ?? [];
   const colors = product?.colors ?? [];
   const hasVariants = (product?.variants?.length ?? 0) > 0;

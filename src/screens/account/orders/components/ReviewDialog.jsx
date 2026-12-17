@@ -5,7 +5,7 @@ import Input from '../../../../components/common/Input';
 import Textarea from '../../../../components/common/Textarea';
 import { useLanguage } from '../../../../hooks/useLanguage';
 import { formatOptions } from '../../../../utils/status';
-import ImageUrlField from './ImageUrlField';
+import ImageUploadField from '../../../../components/ImageUploadField/ImageUploadField';
 import StarPicker from './StarPicker';
 
 /**
@@ -21,6 +21,7 @@ function ReviewDialog({ open, item, review, onClose, onSubmit }) {
   const [body, setBody] = useState('');
   const [mediaKeys, setMediaKeys] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -32,6 +33,7 @@ function ReviewDialog({ open, item, review, onClose, onSubmit }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (uploading) return;
     setSaving(true);
     try {
       await onSubmit({ rating, title, body, mediaKeys });
@@ -51,8 +53,8 @@ function ReviewDialog({ open, item, review, onClose, onSubmit }) {
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form="review-form" disabled={saving || rating < 1}>
-            {saving ? t('common.saving') : t('reviewForm.submit')}
+          <Button type="submit" form="review-form" disabled={saving || uploading || rating < 1}>
+            {saving ? t('common.saving') : uploading ? t('imageUpload.uploading') : t('reviewForm.submit')}
           </Button>
         </>
       }
@@ -74,7 +76,16 @@ function ReviewDialog({ open, item, review, onClose, onSubmit }) {
           placeholder={t('reviewForm.bodyPlaceholder')}
           onChange={(event) => setBody(event.target.value)}
         />
-        <ImageUrlField label={t('reviewForm.images')} value={mediaKeys} onChange={setMediaKeys} max={8} />
+        {/* Chỉ gắn khi popup mở: mở lại -> ô ảnh mới, không giữ ảnh đang tải dở của lần trước */}
+        {open && (
+          <ImageUploadField
+            label={t('reviewForm.images')}
+            value={mediaKeys}
+            onChange={setMediaKeys}
+            max={8}
+            onBusyChange={setUploading}
+          />
+        )}
       </form>
     </Dialog>
   );

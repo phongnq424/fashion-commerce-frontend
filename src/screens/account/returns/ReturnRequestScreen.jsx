@@ -11,7 +11,7 @@ import { createReturn, RETURN_REASONS } from '../../../services/returnService';
 import { formatPrice } from '../../../utils/format';
 import { formatOptions } from '../../../utils/status';
 import AccountLayout from '../components/AccountLayout';
-import ImageUrlField from '../orders/components/ImageUrlField';
+import ImageUploadField from '../../../components/ImageUploadField/ImageUploadField';
 
 const ERROR_KEYS = {
   RETURN_NOT_ELIGIBLE: 'returns.errors.notEligible',
@@ -20,8 +20,11 @@ const ERROR_KEYS = {
 };
 
 /**
- * /account/returns/new?orderId=...&shopOrderId=... — Tạo yêu cầu trả hàng / hoàn tiền.
- * Bố cục 3 bước trên 1 trang (kiểu form của các sàn): 1. Chọn sản phẩm + số lượng  2. Lý do  3. Mô tả + ảnh
+ * /account/returns/new?orderId=...&shopOrderId=...[&orderItemId=...] — Tạo yêu cầu trả hàng / hoàn tiền.
+ * Bố cục 3 bước trên 1 trang (kiểu form của các sàn):
+ *   1. Sản phẩm trả — HỆ THỐNG TỰ CHỌN (khách không tick / không đổi số lượng):
+ *        có orderItemId -> đúng dòng đó; không có -> mọi sản phẩm (trừ quà tặng) của đơn shop, đủ số lượng đã mua
+ *   2. Lý do  3. Mô tả + ảnh minh chứng chọn từ máy (components/ImageUploadField)
  * Cột phải: tóm tắt số tiền hoàn dự kiến + nút Gửi.
  * POST /returns { shopOrderId, reasonCode, description, evidenceKeys, items[{ orderItemId, quantity }] }
  */
@@ -32,13 +35,14 @@ function ReturnRequestScreen({ onNotify }) {
   const [searchParams] = useSearchParams();
   const orderId = searchParams.get('orderId');
   const shopOrderId = searchParams.get('shopOrderId');
+  const orderItemId = searchParams.get('orderItemId');
 
   const [shopOrder, setShopOrder] = useState(null);
   const [status, setStatus] = useState('loading');
-  const [quantities, setQuantities] = useState({}); // orderItemId -> số lượng trả (0 = không trả)
   const [reasonCode, setReasonCode] = useState('');
   const [description, setDescription] = useState('');
   const [evidence, setEvidence] = useState([]);
+  const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -61,23 +65,21 @@ function ReturnRequestScreen({ onNotify }) {
     };
   }, [user, orderId, shopOrderId]);
 
-  const selected = useMemo(
-    () => (shopOrder?.items ?? []).filter((item) => (quantities[item.id] ?? 0) > 0),
-    [shopOrder, quantities],
-  );
-  const refundEstimate = selected.reduce(
-    (sum, item) => sum + Math.round((item.lineTotalMinor / item.quantity) * quantities[item.id]),
-    0,
-  );
-
-  const setQty = (item, value) =>
-    setQuantities((current) => ({ ...current, [item.id]: Math.max(0, Math.min(item.quantity, value)) }));
+  // Sản phẩm trả do hệ thống tự chọn: trả đủ số lượng đã mua, không tính quà tặng kèm
+  const selected = useMemo(() => {
+    const items = (shopOrder?.items ?? []).filter((item) => !item.isGift && item.quantity > 0);
+    const one = orderItemId ? items.filter((item) => item.id === orderItemId) : [];
+    return one.length ? one : items;
+  }, [shopOrder, orderItemId]);
+  const returnQuantity = selected.reduce((sum, item) => sum + item.quantity, 0);
+  const refundEstimate = selected.reduce((sum, item) => sum + item.lineTotalMinor, 0);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (selected.length === 0) return setError(t('returns.errors.noItem'));
     if (!reasonCode) return setError(t('returns.errors.noReason'));
     if (reasonCode === 'OTHER' && !description.trim()) return setError(t('returns.errors.noDescription'));
+    if (uploading) return setError(t('returns.uploading'));
     setError('');
     setSubmitting(true);
     try {
@@ -86,7 +88,7 @@ function ReturnRequestScreen({ onNotify }) {
         reasonCode,
         description,
         evidenceKeys: evidence,
-        items: selected.map((item) => ({ orderItemId: item.id, quantity: quantities[item.id] })),
+        items: selected.map((item) => ({ orderItemId: item.id, quantity: item.quantity })),
       });
       onNotify?.('success', t('returns.created'));
       navigate(`/account/returns/${created.id}`, { replace: true });
@@ -126,41 +128,30 @@ function ReturnRequestScreen({ onNotify }) {
                 {t('orders.orderNumber', { number: shopOrder.orderNumber })} ·{' '}
                 {t('orderDetail.shopOrder', { number: shopOrder.shopOrderNumber })}
               </p>
+              <p className="return-items__auto">
+                <Icon name="info" size={16} />
+                {t('returns.itemsAuto')}
+              </p>
               <ul className="order-items return-items">
-                {shopOrder.items.filter((item) => !item.isGift).map((item) => {
-                  const qty = quantities[item.id] ?? 0;
-                  return (
-                    <li key={item.id} className={`order-item ${qty > 0 ? 'return-items__on' : ''}`}>
-                      <label className="return-items__check">
-                        <input
-                          type="checkbox"
-                          checked={qty > 0}
-                          onChange={(event) => setQty(item, event.target.checked ? item.quantity : 0)}
-                        />
-                        <span className="visually-hidden">{item.productName}</span>
-                      </label>
-                      <span className="item-thumb" aria-hidden="true">
-                        {item.imageUrl ? <img src={item.imageUrl} alt="" /> : <Icon name="hanger" size={26} />}
-                      </span>
-                      <div className="order-item__info">
-                        <p className="order-item__name">{item.productName}</p>
-                        {formatOptions(item.options) && <p className="account-muted">{formatOptions(item.options)}</p>}
-                        <p className="account-muted">
-                          {formatPrice(item.unitPriceMinor, language)} · {t('returns.purchased', { count: item.quantity })}
-                        </p>
-                      </div>
-                      <div className="qty-stepper" role="group" aria-label={t('returns.returnQty')}>
-                        <button type="button" onClick={() => setQty(item, qty - 1)} disabled={qty <= 0} aria-label={t('productDetail.decrease')}>
-                          <Icon name="minus" size={14} />
-                        </button>
-                        <span aria-live="polite">{qty}</span>
-                        <button type="button" onClick={() => setQty(item, qty + 1)} disabled={qty >= item.quantity} aria-label={t('productDetail.increase')}>
-                          <Icon name="plus" size={14} />
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
+                {selected.map((item) => (
+                  <li key={item.id} className="order-item return-items__on">
+                    {/* Dấu tick cố định: hệ thống đã chọn, khách không bỏ chọn được */}
+                    <span className="return-items__mark" aria-hidden="true">
+                      <Icon name="check" size={14} />
+                    </span>
+                    <span className="item-thumb" aria-hidden="true">
+                      {item.imageUrl ? <img src={item.imageUrl} alt="" /> : <Icon name="hanger" size={26} />}
+                    </span>
+                    <div className="order-item__info">
+                      <p className="order-item__name">{item.productName}</p>
+                      {formatOptions(item.options) && <p className="account-muted">{formatOptions(item.options)}</p>}
+                      <p className="account-muted">
+                        {formatPrice(item.unitPriceMinor, language)} · {t('returns.purchased', { count: item.quantity })}
+                      </p>
+                    </div>
+                    <span className="return-items__qty">{t('returns.returnAll', { count: item.quantity })}</span>
+                  </li>
+                ))}
               </ul>
             </section>
 
@@ -194,7 +185,13 @@ function ReturnRequestScreen({ onNotify }) {
                 placeholder={t('returns.descriptionPlaceholder')}
                 onChange={(event) => setDescription(event.target.value)}
               />
-              <ImageUrlField label={t('returns.evidence')} value={evidence} onChange={setEvidence} max={8} />
+              <ImageUploadField
+                label={t('returns.evidence')}
+                value={evidence}
+                onChange={setEvidence}
+                max={8}
+                onBusyChange={setUploading}
+              />
             </section>
           </div>
 
@@ -207,7 +204,7 @@ function ReturnRequestScreen({ onNotify }) {
               <dl className="order-sum">
                 <div>
                   <dt>{t('returns.selectedItems')}</dt>
-                  <dd>{selected.reduce((sum, item) => sum + quantities[item.id], 0)}</dd>
+                  <dd>{returnQuantity}</dd>
                 </div>
                 <div className="order-sum__total">
                   <dt>{t('returns.refundEstimate')}</dt>
@@ -221,8 +218,8 @@ function ReturnRequestScreen({ onNotify }) {
                   {error}
                 </p>
               )}
-              <Button type="submit" fullWidth disabled={submitting}>
-                {submitting ? t('common.saving') : t('returns.submit')}
+              <Button type="submit" fullWidth disabled={submitting || uploading || selected.length === 0}>
+                {submitting ? t('common.saving') : uploading ? t('imageUpload.uploading') : t('returns.submit')}
               </Button>
               <Button as={Link} to={`/account/orders/${orderId}`} variant="ghost" fullWidth>
                 {t('common.cancel')}

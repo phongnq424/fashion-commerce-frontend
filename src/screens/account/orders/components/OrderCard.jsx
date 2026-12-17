@@ -104,9 +104,22 @@ function OrderCard({ order, onCancel }) {
           ))}
           {hiddenCount > 0 && <span className="order-card__more">{t('orders.card.moreItems', { count: hiddenCount })}</span>}
         </Link>
+      ) : order.detailStatus === 'loading' ? (
+        // Đang tải danh sách sản phẩm (GET /orders/{id}) -> khung chờ đúng bố cục 1 dòng sản phẩm
+        <div className="order-card__items" aria-busy="true" aria-label={t('common.loading')}>
+          <div className="order-card__item order-card__item--skeleton" aria-hidden="true">
+            <span className="order-card__thumb" />
+            <span className="order-card__info">
+              <span className="order-card__bar" />
+              <span className="order-card__bar order-card__bar--short" />
+            </span>
+          </div>
+        </div>
       ) : (
-        // Không có danh sách sản phẩm (backend GET /orders) -> hiện số liệu tóm tắt
-        <p className="order-card__summary">{t('orders.itemCount', { count: order.itemCount, shops: order.shopCount })}</p>
+        // Không tải được chi tiết -> hiện số liệu tóm tắt + link xem chi tiết
+        <Link to={detailUrl} className="order-card__summary">
+          {t('orders.itemCount', { count: order.itemCount, shops: order.shopCount })}
+        </Link>
       )}
 
       <footer className="order-card__foot">

@@ -220,7 +220,7 @@ function App() {
           {/* Chính sách: returns | shipping | payment | privacy | terms (data/policyContent.js) */}
           <Route path="/policies/:policyId" element={<PolicyScreen />} />
           {/* KHU VỰC TÀI KHOẢN NGƯỜI MUA (cần đăng nhập — AccountLayout tự hiện khối mời đăng nhập) */}
-          <Route path="/account" element={<ProfileScreen />} />
+          <Route path="/account" element={<ProfileScreen onNotify={notify} />} />
           <Route path="/account/security" element={<SecurityScreen onNotify={notify} />} />
           <Route path="/account/orders" element={<OrderListScreen onNotify={notify} />} />
           <Route path="/account/orders/:orderId" element={<OrderDetailScreen onNotify={notify} />} />

@@ -78,7 +78,8 @@ function CartButton({ onCheckout, onError }) {
     >
       <Link
         to="/cart"
-        className="icon-btn"
+        className={`icon-btn ${onCartPage ? 'is-active' : ''}`}
+        aria-current={onCartPage ? 'page' : undefined}
         aria-label={t('header.cart', { count: totalQuantity })}
         aria-haspopup="true"
         aria-expanded={open}

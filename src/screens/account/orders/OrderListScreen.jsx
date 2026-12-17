@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
-import { cancelMyOrder, getMyOrders, ORDERS_PAGE_SIZE } from '../../../services/myOrderService';
+import { cancelMyOrder, getMyOrder, getMyOrders, ORDERS_PAGE_SIZE } from '../../../services/myOrderService';
 import { ORDER_TABS } from '../../../utils/status';
 import AccountLayout from '../components/AccountLayout';
 import CancelOrderDialog from './components/CancelOrderDialog';
@@ -17,8 +17,12 @@ import OrderCard from './components/OrderCard';
  * bên dưới là danh sách thẻ đơn. Tab nằm trên đường dẫn (?tab=shipping).
  * Mỗi đơn là 1 thẻ (components/OrderCard.jsx): ảnh + tên sản phẩm, trạng thái, thành tiền, nút thao tác.
  * Lọc theo tab ngay trên trình duyệt (GET /orders của backend chưa lọc theo trạng thái).
+ * GET /orders chỉ trả số liệu tóm tắt (itemCount, shopCount) -> tải thêm GET /orders/{id} cho từng đơn
+ * (tối đa DETAIL_CONCURRENCY request cùng lúc) để thẻ đơn hiện ảnh, tên, phân loại, số lượng, giá sản phẩm.
  * - onNotify(type, message): báo kết quả hủy đơn
  */
+const DETAIL_CONCURRENCY = 4;
+
 function OrderListScreen({ onNotify }) {
   const { t, language } = useLanguage();
   const { user } = useAuth();
@@ -29,6 +33,37 @@ function OrderListScreen({ onNotify }) {
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [cancelling, setCancelling] = useState(null); // đơn đang mở hộp thoại hủy
+  const requestedRef = useRef(new Set()); // id đơn đã tải chi tiết (không tải lại)
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Tải chi tiết (danh sách sản phẩm) cho các đơn vừa hiện, gắn vào order.shops
+  const loadDetails = useCallback(async (list) => {
+    const queue = list.filter((order) => !order.shops && !requestedRef.current.has(order.id));
+    queue.forEach((order) => requestedRef.current.add(order.id));
+    const patch = (id, changes) =>
+      mountedRef.current && setOrders((current) => current.map((order) => (order.id === id ? { ...order, ...changes } : order)));
+    let index = 0;
+    const worker = async () => {
+      while (index < queue.length) {
+        const order = queue[index];
+        index += 1;
+        try {
+          const detail = await getMyOrder(order.id);
+          patch(order.id, { shops: detail.shops ?? [], detailStatus: 'success' });
+        } catch (error) {
+          console.warn('[Orders] Không tải được chi tiết đơn', order.orderNumber, error);
+          patch(order.id, { detailStatus: 'error' });
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(DETAIL_CONCURRENCY, queue.length) }, worker));
+  }, []);
 
   const handleCancel = async (reason) => {
     const target = cancelling;
@@ -54,14 +89,17 @@ function OrderListScreen({ onNotify }) {
     setStatus('loading');
     try {
       const page = await getMyOrders({ limit: ORDERS_PAGE_SIZE, offset: 0 });
-      setOrders(page.items ?? []);
+      const items = (page.items ?? []).map((order) => ({ ...order, detailStatus: 'loading' }));
+      requestedRef.current = new Set();
+      setOrders(items);
       setHasMore(Boolean(page.hasMore));
       setStatus('success');
+      loadDetails(items);
     } catch (error) {
       console.error(error);
       setStatus('error');
     }
-  }, []);
+  }, [loadDetails]);
 
   useEffect(() => {
     if (user) load();
@@ -71,8 +109,10 @@ function OrderListScreen({ onNotify }) {
     setLoadingMore(true);
     try {
       const page = await getMyOrders({ limit: ORDERS_PAGE_SIZE, offset: orders.length });
-      setOrders((current) => [...current, ...(page.items ?? [])]);
+      const items = (page.items ?? []).map((order) => ({ ...order, detailStatus: 'loading' }));
+      setOrders((current) => [...current, ...items]);
       setHasMore(Boolean(page.hasMore));
+      loadDetails(items);
     } catch (error) {
       console.error(error);
     } finally {

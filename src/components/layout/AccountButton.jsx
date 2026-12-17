@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../common/Icon';
+import UserAvatar from '../UserAvatar/UserAvatar';
 import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../hooks/useLanguage';
 import './AccountButton.css';
@@ -59,8 +60,6 @@ function AccountButton({ onNotify }) {
     );
   }
 
-  const initial = user.name?.trim().charAt(0).toUpperCase() || '?';
-
   const handleLogout = async () => {
     setMenuOpen(false);
     try {
@@ -81,9 +80,7 @@ function AccountButton({ onNotify }) {
         aria-controls="account-menu"
         onClick={() => setMenuOpen((open) => !open)}
       >
-        <span className="account__avatar" aria-hidden="true">
-          {initial}
-        </span>
+        <UserAvatar className="account__avatar" />
       </button>
 
       {menuOpen && (

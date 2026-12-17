@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthContext } from './AuthContext';
 import * as authService from '../services/authService';
 import { AUTH_SESSION_CHANGED_EVENT, readAuthSession } from '../services/authSession';
+import * as avatarService from '../services/avatarService';
 
 /**
  * Quản lý tài khoản cho toàn site:
@@ -11,11 +12,20 @@ import { AUTH_SESSION_CHANGED_EVENT, readAuthSession } from '../services/authSes
  *   closeAuth()          đóng popup
  *   login / register (gửi OTP) / verifyRegistration (nhập OTP) / resendOtp / logout
  *   updateProfile({ displayName, email, phone, currentPassword }) / changePassword({ currentPassword, newPassword })
+ *   avatarUrl            ảnh đại diện (null = hiện chữ cái đầu) | changeAvatar(file) | removeAvatar()
+ *                        (tạm lưu trên trình duyệt — xem services/avatarService.js)
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => readAuthSession()?.user ?? null);
   const [isAuthLoading, setIsAuthLoading] = useState(() => Boolean(readAuthSession()));
   const [authView, setAuthView] = useState(null);
+  const userKey = user ? (user.id ?? user.email ?? null) : null;
+  const [avatar, setAvatar] = useState({ userKey: null, url: null });
+  // Đổi tài khoản -> đọc ảnh đại diện của tài khoản đó
+  const avatarUrl = useMemo(
+    () => (avatar.userKey === userKey ? avatar.url : avatarService.readAvatar(userKey)),
+    [avatar, userKey],
+  );
 
   useEffect(() => {
     let active = true;
@@ -99,9 +109,28 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  const changeAvatar = useCallback(
+    async (file) => {
+      if (!userKey) return null;
+      const url = await avatarService.saveAvatar(userKey, file);
+      setAvatar({ userKey, url });
+      return url;
+    },
+    [userKey],
+  );
+
+  const removeAvatar = useCallback(() => {
+    if (!userKey) return;
+    avatarService.removeAvatar(userKey);
+    setAvatar({ userKey, url: null });
+  }, [userKey]);
+
   const value = useMemo(
     () => ({
       user,
+      avatarUrl,
+      changeAvatar,
+      removeAvatar,
       isAuthLoading,
       authView,
       openAuth,
@@ -115,7 +144,7 @@ export function AuthProvider({ children }) {
       updateProfile,
       changePassword,
     }),
-    [user, isAuthLoading, authView, openAuth, closeAuth, login, register, requestEmailVerification, verifyRegistration, resendOtp, logout, updateProfile, changePassword],
+    [user, avatarUrl, changeAvatar, removeAvatar, isAuthLoading, authView, openAuth, closeAuth, login, register, requestEmailVerification, verifyRegistration, resendOtp, logout, updateProfile, changePassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

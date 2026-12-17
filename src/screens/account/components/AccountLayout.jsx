@@ -3,6 +3,7 @@ import Breadcrumb from '../../../components/common/Breadcrumb';
 import Button from '../../../components/common/Button';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
+import UserAvatar from '../../../components/UserAvatar/UserAvatar';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useNotifications } from '../../../hooks/useNotifications';
@@ -61,17 +62,13 @@ function AccountLayout({ title, subtitle, actions, breadcrumb = [], children }) 
     );
   }
 
-  const initial = user.name?.trim().charAt(0).toUpperCase() || '?';
-
   return (
     <>
       <Breadcrumb items={crumbs} />
       <section className="account-page container">
         <aside className="account-side" aria-label={t('account.navLabel')}>
           <div className="account-side__user">
-            <span className="account-side__avatar" aria-hidden="true">
-              {initial}
-            </span>
+            <UserAvatar className="account-side__avatar" />
             <div className="account-side__who">
               <p className="account-side__name">{user.name}</p>
               <p className="account-side__email">{user.email}</p>

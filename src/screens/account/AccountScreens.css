@@ -370,6 +370,104 @@
 }
 
 /* =========================== HỒ SƠ (/account) =========================== */
+
+/* Ảnh đại diện + nút đổi ảnh (đầu thẻ Thông tin cá nhân) */
+.profile-avatar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.profile-avatar__pic {
+  position: relative;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.profile-avatar__pic.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.profile-avatar__circle {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-family: var(--font-display);
+  font-size: 2.25rem;
+  font-weight: var(--fw-bold);
+  box-shadow: 0 0 0 4px var(--color-brand-soft);
+  transition: filter var(--transition);
+}
+
+.profile-avatar__pic:hover .profile-avatar__circle {
+  filter: brightness(0.9);
+}
+
+.profile-avatar:has(input[type='file']:focus-visible) .profile-avatar__circle {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 4px;
+}
+
+.profile-avatar__camera {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-heading-accent);
+  box-shadow: var(--shadow-sm, 0 1px 3px rgb(0 0 0 / 0.15));
+}
+
+.profile-avatar__body {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.profile-avatar__name {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+}
+
+.profile-avatar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.profile-avatar__actions label.btn {
+  cursor: pointer;
+}
+
+.profile-avatar__actions label.btn[aria-disabled='true'] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.profile-avatar__hint {
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 560px) {
+  .profile-avatar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4);
+  }
+}
 .profile__email {
   display: flex;
   flex-wrap: wrap;
@@ -938,8 +1036,47 @@
 }
 
 .order-card__summary {
+  display: block;
   padding: var(--space-4) var(--space-5);
   font-size: var(--fs-sm);
+  color: inherit;
+}
+
+/* Khung chờ trong lúc tải danh sách sản phẩm của đơn */
+.order-card__item--skeleton .order-card__thumb,
+.order-card__bar {
+  background: linear-gradient(90deg, var(--color-surface-muted) 25%, var(--color-border) 50%, var(--color-surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: order-card-shimmer 1.2s ease-in-out infinite;
+}
+
+.order-card__item--skeleton .order-card__thumb {
+  border-color: transparent;
+}
+
+.order-card__bar {
+  display: block;
+  width: 70%;
+  height: 14px;
+  margin: 4px 0;
+  border-radius: var(--radius-sm);
+}
+
+.order-card__bar--short {
+  width: 35%;
+}
+
+@keyframes order-card-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .order-card__item--skeleton .order-card__thumb,
+  .order-card__bar {
+    animation: none;
+  }
 }
 
 /* Cuối thẻ: nền nhạt, Thành tiền + nút */
@@ -1563,6 +1700,40 @@
   width: 20px;
   height: 20px;
   accent-color: var(--color-brand);
+}
+
+/* Sản phẩm trả do hệ thống tự chọn: vòng tròn tick cố định (không bấm được) */
+.return-items__auto {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-soft);
+  color: var(--color-heading-accent);
+  font-size: var(--fs-sm);
+}
+
+.return-items__mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.return-items__qty {
+  flex-shrink: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
 }
 
 .return-reasons {

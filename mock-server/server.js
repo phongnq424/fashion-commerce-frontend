@@ -11,6 +11,10 @@
 // Chỉ dùng thư viện có sẵn của Node (không cần cài thêm gói nào).
 // =====================================================================
 import http from 'node:http';
+import fs from 'node:fs';
+import nodePath from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { handleMockRequest, mockRoutes } from './lib/router.js';
 import { loadDb, resetDb } from './lib/db.js';
 import { DEMO_OTP, DEMO_PASSWORD, describeDemoAccounts } from './lib/seed.js';
@@ -18,6 +22,32 @@ import { DEMO_OTP, DEMO_PASSWORD, describeDemoAccounts } from './lib/seed.js';
 const PORT = Number(process.env.MOCK_PORT ?? 8080);
 const BASE = '/api/v1';
 const MAX_BODY = 2 * 1024 * 1024;
+
+// Ảnh tải lên (ảnh minh chứng trả hàng, ảnh đánh giá...) — BE thật chưa có API upload.
+// FE (services/uploadService.js) gửi thẳng nội dung ảnh: POST /__mock/uploads (Content-Type: image/*)
+// -> lưu vào mock-server/.data/uploads, trả { key, url }. Xem ảnh: GET /__mock/uploads/<tên file>.
+const UPLOAD_DIR = nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)), '.data', 'uploads');
+const MAX_UPLOAD = 8 * 1024 * 1024;
+const UPLOAD_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+const UPLOAD_EXT_TYPES = Object.fromEntries(Object.entries(UPLOAD_TYPES).map(([type, ext]) => [ext, type]));
+
+function readRawBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(Object.assign(new Error('Ảnh quá lớn'), { status: 413, code: 'REQUEST_TOO_LARGE' }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
 
 function send(res, status, data, contentType = 'application/json; charset=utf-8') {
   const payload = data == null ? '' : typeof data === 'string' && !contentType.includes('json') ? data : JSON.stringify(data);
@@ -71,6 +101,32 @@ const server = http.createServer(async (req, res) => {
   // ----- Route riêng của bản demo (BE thật KHÔNG có) -----
   if (url.pathname === `${BASE}/__mock/accounts` && req.method === 'GET') {
     return send(res, 200, { password: DEMO_PASSWORD, otp: DEMO_OTP, accounts: describeDemoAccounts(loadDb()) });
+  }
+  if (url.pathname === `${BASE}/__mock/uploads` && req.method === 'POST') {
+    const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (!UPLOAD_TYPES[type]) {
+      return send(res, 415, apiError(415, 'UPLOAD_TYPE_NOT_SUPPORTED', 'Chỉ nhận ảnh JPG, PNG, WEBP, GIF', url.pathname));
+    }
+    try {
+      const data = await readRawBody(req, MAX_UPLOAD);
+      if (!data.length) return send(res, 400, apiError(400, 'REQUEST_INVALID', 'Ảnh rỗng', url.pathname));
+      const name = `${randomUUID()}.${UPLOAD_TYPES[type]}`;
+      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+      fs.writeFileSync(nodePath.join(UPLOAD_DIR, name), data);
+      // Link tương đối: đi qua proxy /api của Vite nên dùng được ở cả web khách (5173) và trang quản trị (5174)
+      return send(res, 200, { key: name, url: `${BASE}/__mock/uploads/${name}` });
+    } catch (error) {
+      const status = error?.status ?? 500;
+      return send(res, status, apiError(status, error?.code ?? 'INTERNAL_ERROR', error?.message ?? 'Lỗi lưu ảnh', url.pathname));
+    }
+  }
+  if (url.pathname.startsWith(`${BASE}/__mock/uploads/`) && req.method === 'GET') {
+    const name = nodePath.basename(url.pathname);
+    const type = UPLOAD_EXT_TYPES[nodePath.extname(name).slice(1).toLowerCase()];
+    const file = nodePath.join(UPLOAD_DIR, name);
+    if (!type || !fs.existsSync(file)) return send(res, 404, apiError(404, 'NOT_FOUND', 'Không có ảnh này', url.pathname));
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=31536000, immutable' });
+    return fs.createReadStream(file).pipe(res);
   }
   if (url.pathname === `${BASE}/__mock/reset` && req.method === 'POST') {
     resetDb();

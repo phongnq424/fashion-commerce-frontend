@@ -9,5 +9,6 @@ export const STORAGE_KEYS = {
   cartVariantLabels: 'fc-cart-variant-labels', // nhãn size/màu của variant Backend (để hiện trong giỏ)
   myReviews: 'fc-my-reviews', // đánh giá đã gửi (orderItemId -> review) để hiện nút "Sửa đánh giá"
   sellerShop: 'fc-seller-shop', // shop đang chọn trong Kênh người bán
+  avatarPrefix: 'fc-avatar:', // + id tài khoản -> ảnh đại diện (data URL), backend chưa có trường avatar
   seenStories: 'fc-seen-stories', // danh mục đã xem tin nổi bật (viền vòng tròn chuyển xám)
 };

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import Icon from '../../../components/common/Icon';
 import StatusBadge from '../../../components/common/StatusBadge';
+import UserAvatar from '../../../components/UserAvatar/UserAvatar';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useNotifications } from '../../../hooks/useNotifications';
@@ -16,13 +17,41 @@ import AccountLayout from '../components/AccountLayout';
 /**
  * /account — Tổng quan tài khoản (dạng "dashboard" như các sàn TMĐT):
  *   - Thẻ thông tin cá nhân (GET /users/me: displayName, email, phone, emailVerifiedAt)
+ *     + ảnh đại diện: bấm vào ảnh / "Tải ảnh lên" -> chọn ảnh từ máy (AuthProvider.changeAvatar)
  *   - 4 ô số liệu nhanh: đơn hàng, chờ xử lý, yêu thích, thông báo chưa đọc
  *   - Đơn hàng gần đây (3 đơn) + địa chỉ mặc định
  * Sửa hồ sơ / đổi mật khẩu / phiên đăng nhập: trang /account/security (PATCH /users/me, POST /users/me/password...).
  */
-function ProfileScreen() {
+const AVATAR_ERRORS = ['IMAGE_TYPE', 'IMAGE_TOO_LARGE', 'IMAGE_UNREADABLE'];
+
+function ProfileScreen({ onNotify }) {
   const { t, language } = useLanguage();
-  const { user } = useAuth();
+  const { user, avatarUrl, changeAvatar, removeAvatar } = useAuth();
+  const avatarInputId = useId();
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
+
+  const handleAvatarFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // chọn lại đúng ảnh cũ vẫn được
+    if (!file) return;
+    setAvatarError('');
+    setAvatarBusy(true);
+    try {
+      await changeAvatar(file);
+      onNotify?.('success', t('account.profile.avatar.saved'));
+    } catch (error) {
+      setAvatarError(t(`imageUpload.errors.${AVATAR_ERRORS.includes(error?.code) ? error.code : 'IMAGE_UNREADABLE'}`));
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleAvatarRemove = () => {
+    removeAvatar();
+    setAvatarError('');
+    onNotify?.('info', t('account.profile.avatar.removed'));
+  };
   const { unreadCount } = useNotifications();
   const { count: wishlistCount } = useWishlist();
   const [orders, setOrders] = useState({ status: 'loading', items: [], hasMore: false });
@@ -68,6 +97,51 @@ function ProfileScreen() {
                 {t('market.security.editButton')}
               </Button>
             </div>
+            <div className="profile-avatar">
+              <label
+                htmlFor={avatarInputId}
+                className={`profile-avatar__pic ${avatarBusy ? 'is-busy' : ''}`}
+                title={t('account.profile.avatar.change')}
+              >
+                <UserAvatar className="profile-avatar__circle" />
+                <span className="profile-avatar__camera" aria-hidden="true">
+                  <Icon name="camera" size={16} />
+                </span>
+                <span className="visually-hidden">{t('account.profile.avatar.change')}</span>
+              </label>
+              <input
+                id={avatarInputId}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="visually-hidden"
+                onChange={handleAvatarFile}
+                disabled={avatarBusy}
+              />
+              <div className="profile-avatar__body">
+                <p className="profile-avatar__name">{user.displayName ?? user.name}</p>
+                <div className="profile-avatar__actions">
+                  <Button as="label" htmlFor={avatarInputId} variant="soft" size="sm" aria-disabled={avatarBusy}>
+                    <Icon name="image" size={16} />
+                    {avatarBusy ? t('account.profile.avatar.saving') : t('account.profile.avatar.upload')}
+                  </Button>
+                  {avatarUrl && (
+                    <Button variant="ghost" size="sm" onClick={handleAvatarRemove} disabled={avatarBusy}>
+                      <Icon name="trash" size={16} />
+                      {t('account.profile.avatar.remove')}
+                    </Button>
+                  )}
+                </div>
+                {avatarError ? (
+                  <p className="field__error" role="alert">
+                    <Icon name="alert" size={16} />
+                    {avatarError}
+                  </p>
+                ) : (
+                  <p className="account-muted profile-avatar__hint">{t('account.profile.avatar.hint')}</p>
+                )}
+              </div>
+            </div>
+
             <dl className="info-list">
               <div className="info-list__row">
                 <dt>{t('account.profile.displayName')}</dt>
