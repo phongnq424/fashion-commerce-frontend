@@ -199,7 +199,7 @@ function App() {
           <Route path="/search" element={<SearchScreen onAddToCart={handleAddToCart} />} />
           <Route path="/collections/:collectionId" element={<CollectionScreen onAddToCart={handleAddToCart} />} />
           {/* Trang gian hàng của 1 shop trên sàn ("Xem shop") */}
-          <Route path="/shop/:shopId" element={<ShopScreen onAddToCart={handleAddToCart} />} />
+          <Route path="/shop/:shopId" element={<ShopScreen onAddToCart={handleAddToCart} onNotify={notify} />} />
           <Route
             path="/cart"
             element={<CartScreen onCheckout={handleCheckout} onCartError={notifyCartError} onNotify={notify} />}

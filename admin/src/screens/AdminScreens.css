@@ -1178,25 +1178,39 @@ a.admin-stat:hover {
   white-space: nowrap;
 }
 
-/* ======================= ĐĂNG NHẬP QUẢN TRỊ (/admin/login) ======================= */
+/* ======================= ĐĂNG NHẬP QUẢN TRỊ (/admin/login) =======================
+   - Luôn vừa 1 màn hình (100dvh), không cần cuộn.
+   - Chia đôi 50/50: mép xiên của cột trái cắt đúng giữa màn hình
+     (mép trên lệch sang phải, mép dưới lệch sang trái cùng một khoảng). */
 .admin-login {
+  --admin-login-slant: clamp(48px, 6vw, 110px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  min-height: 100dvh;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: 100dvh;
+  min-height: 560px;
+  overflow: hidden;
   background: var(--color-surface);
 }
 
+/* ---------- Cột trái ---------- */
 .admin-login__brand {
+  position: relative;
+  z-index: 1;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-8);
-  background: linear-gradient(150deg, var(--periwinkle-600), var(--periwinkle-300));
+  flex-direction: column;
+  min-height: 0;
+  margin-right: calc(var(--admin-login-slant) / -2);
+  padding: clamp(24px, 5vh, 48px) var(--admin-login-slant) clamp(20px, 4vh, 36px) clamp(32px, 4.5vw, 72px);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--admin-login-slant)) 100%, 0 100%);
+  background:
+    radial-gradient(60% 55% at 70% 55%, rgb(255 255 255 / 0.2), transparent 70%),
+    linear-gradient(155deg, var(--periwinkle-600) 0%, #6f7de3 45%, var(--periwinkle-300) 100%);
   color: #fff;
+  isolation: isolate;
 }
 
-.admin-login__brand-inner {
-  max-width: 420px;
+.admin-login__brand-logo {
+  align-self: flex-start;
 }
 
 .admin-login__brand .logo__top,
@@ -1204,21 +1218,48 @@ a.admin-stat:hover {
   color: #fff;
 }
 
+.admin-login__brand-inner {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  max-width: 360px;
+  padding: clamp(16px, 3vh, 32px) 0;
+}
+
 .admin-login__brand h1 {
-  margin: var(--space-6) 0 var(--space-3);
-  font-size: var(--fs-xl);
-  line-height: var(--lh-tight);
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 var(--space-3);
+  font-size: clamp(1.75rem, 1.2rem + 1.2vw, 2.5rem); /* 28px -> 40px */
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.admin-login__brand-name {
+  font-weight: var(--fw-extrabold);
 }
 
 .admin-login__brand p {
-  margin: 0 0 var(--space-5);
-  opacity: 0.9;
-  line-height: var(--lh-base);
+  margin: 0;
+  font-size: var(--fs-base); /* 16px */
+  line-height: 1.6;
+  opacity: 0.95;
+}
+
+.admin-login__rule {
+  display: block;
+  width: 80px;
+  height: 1px;
+  margin: clamp(14px, 2.6vh, 24px) 0;
+  background: rgb(255 255 255 / 0.55);
 }
 
 .admin-login__brand ul {
   display: grid;
-  gap: var(--space-3);
+  gap: clamp(10px, 1.6vh, 14px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1227,14 +1268,100 @@ a.admin-stat:hover {
 .admin-login__brand li {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  max-width: 300px;
+  font-size: var(--fs-sm); /* 14px */
+  line-height: 1.5;
 }
 
+/* Chia dòng đều, tránh rớt 1 chữ xuống dòng cuối */
+.admin-login__brand li > span:last-child {
+  text-wrap: balance;
+}
+
+.admin-login__feature-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.18);
+  box-shadow: 0 6px 16px -8px rgb(31 38 101 / 0.45);
+  backdrop-filter: blur(6px);
+}
+
+.admin-login__brand .admin-login__tagline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: 0.6875rem; /* 11px */
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.admin-login__tagline::after {
+  content: '';
+  width: 64px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+/* ---------- Cột phải (form) ---------- */
 .admin-login__panel {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-6) var(--space-4);
+  min-height: 0;
+  overflow-y: auto; /* chỉ cuộn khi màn hình quá thấp */
+  padding: var(--space-6) clamp(24px, 4vw, 64px) var(--space-6)
+    calc(var(--admin-login-slant) / 2 + clamp(24px, 3vw, 48px));
+  isolation: isolate;
+}
+
+/* Lớp trang trí: cắt mọi thứ tràn ra ngoài để cột form không bị cuộn */
+.admin-login__decor {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Mảng tròn trang trí góc trên / dưới bên phải */
+.admin-login__deco {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.admin-login__deco--top {
+  top: -12vw;
+  right: -8vw;
+  width: 24vw;
+  aspect-ratio: 1;
+  border: clamp(32px, 4vw, 72px) solid var(--color-tint-soft);
+  opacity: 0.55;
+}
+
+.admin-login__deco--bottom {
+  right: -8vw;
+  bottom: -14vw;
+  width: 28vw;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 35% 35%, var(--color-tint-soft), transparent 70%);
+}
+
+.admin-login__sparkle {
+  position: absolute;
+  top: clamp(32px, 7vh, 72px);
+  right: clamp(32px, 4vw, 64px);
+  color: var(--color-tint-strong);
 }
 
 .admin-login__form {
@@ -1244,73 +1371,144 @@ a.admin-stat:hover {
   max-width: 400px;
 }
 
-.admin-login__form > .admin-top__tag {
+.admin-login__tag {
+  display: inline-flex;
+  align-items: center;
   justify-self: start;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+  font-size: var(--fs-xs); /* 12px */
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-.admin-login__form h2 {
+.admin-login__tag svg {
+  width: 14px;
+  height: 14px;
+}
+
+.admin-login__heading h2 {
   margin: 0;
-  font-size: var(--fs-xl);
+  font-size: clamp(1.75rem, 1.3rem + 0.9vw, 2rem); /* 28px -> 32px */
+  font-weight: var(--fw-extrabold);
+  line-height: 1.25;
+  color: var(--color-text);
 }
 
-.admin-login__form > .account-muted {
-  margin: calc(var(--space-3) * -1) 0 0;
+.admin-login__heading p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-sm); /* 14px */
+  color: var(--color-text-muted);
+}
+
+.admin-login__form .field {
+  gap: 6px;
+}
+
+.admin-login__form .field__label {
+  font-size: var(--fs-sm); /* 14px */
+}
+
+.admin-login__form .field__input {
+  min-height: 48px;
+  border-radius: 10px;
+  font-size: var(--fs-base); /* 16px: tránh iOS tự phóng to khi gõ */
+}
+
+.admin-login__eye {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.admin-login__eye:hover {
+  color: var(--color-brand);
+}
+
+.admin-login__eye:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.btn.admin-login__submit {
+  min-height: 48px;
+  margin-top: var(--space-1);
+  border-radius: 10px;
+  font-size: var(--fs-sm); /* 14px, chữ in hoa */
+  box-shadow: 0 12px 24px -12px rgb(61 73 184 / 0.6);
+}
+
+.admin-login__help {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-xs); /* 12px */
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.admin-login__help::before,
+.admin-login__help::after {
+  content: '';
+  flex: 1;
+  min-width: 16px;
+  height: 1px;
+  background: var(--color-border-strong);
+  opacity: 0.6;
 }
 
 .admin-login__mobile-logo {
   display: none;
 }
 
-.admin-login__password {
-  position: relative;
-}
-
-.admin-login__eye {
-  position: absolute;
-  top: 34px;
-  right: 8px;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.admin-login__remember {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
-
-.admin-login__remember input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--color-brand);
-}
-
-.admin-login__help {
-  margin: 0;
-  text-align: center;
-}
 
 @media (max-width: 860px) {
   .admin-login {
     grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 100dvh;
   }
 
   .admin-login__brand {
     display: none;
   }
 
+  .admin-login__panel {
+    padding: var(--space-8) var(--space-4);
+  }
+
   .admin-login__mobile-logo {
     display: flex;
     justify-content: center;
     margin-bottom: var(--space-2);
+  }
+
+  .admin-login__deco--top {
+    top: -120px;
+    right: -100px;
+    width: 260px;
+  }
+
+  .admin-login__deco--bottom {
+    right: -120px;
+    bottom: -140px;
+    width: 300px;
+  }
+
+  .admin-login__sparkle {
+    top: 24px;
+    right: 24px;
   }
 }
 

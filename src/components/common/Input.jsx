@@ -9,13 +9,60 @@ import './Input.css';
  * - floating: nhãn nằm TRONG ô như chữ gợi ý, khi gõ thì thu nhỏ lên góc trên (dùng ở trang thanh toán).
  *   Khi bật, placeholder tự đặt là 1 dấu cách để CSS biết ô đang trống (:placeholder-shown).
  * - required: bắt buộc nhập -> hiện dấu * đỏ sau nhãn
+ * - startIcon: tên icon (hoặc phần tử) hiển thị ở đầu ô, ví dụ 'mail', 'lock'
+ * - endSlot: phần tử đặt ở cuối ô, ví dụ nút hiện/ẩn mật khẩu
+ *   (không dùng chung với floating)
  */
-function Input({ label, hideLabel = false, floating = false, required = false, hint, error, id, className = '', ...rest }) {
+function Input({
+  label,
+  hideLabel = false,
+  floating = false,
+  required = false,
+  hint,
+  error,
+  id,
+  className = '',
+  startIcon,
+  endSlot,
+  ...rest
+}) {
   const autoId = useId();
   const inputId = id ?? autoId;
   const hintId = hint ? `${inputId}-hint` : undefined;
   const errorId = error ? `${inputId}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
+
+  const input = (
+    <input
+      id={inputId}
+      className="field__input"
+      required={required}
+      aria-required={required || undefined}
+      aria-invalid={error ? 'true' : undefined}
+      aria-describedby={describedBy}
+      {...rest}
+      placeholder={floating ? ' ' : rest.placeholder}
+    />
+  );
+
+  const hasAdornment = Boolean(startIcon || endSlot);
+  const control = hasAdornment ? (
+    <div
+      className={['field__control', startIcon ? 'field__control--start' : '', endSlot ? 'field__control--end' : '']
+        .filter(Boolean)
+        .join(' ')}
+    >
+      {startIcon && (
+        <span className="field__icon">
+          {typeof startIcon === 'string' ? <Icon name={startIcon} size={20} /> : startIcon}
+        </span>
+      )}
+      {input}
+      {endSlot && <span className="field__end">{endSlot}</span>}
+    </div>
+  ) : (
+    input
+  );
 
   return (
     <div className={`field ${floating ? 'field--floating' : ''} ${error ? 'field--error' : ''} ${className}`}>
@@ -27,16 +74,7 @@ function Input({ label, hideLabel = false, floating = false, required = false, h
           </span>
         )}
       </label>
-      <input
-        id={inputId}
-        className="field__input"
-        required={required}
-        aria-required={required || undefined}
-        aria-invalid={error ? 'true' : undefined}
-        aria-describedby={describedBy}
-        {...rest}
-        placeholder={floating ? ' ' : rest.placeholder}
-      />
+      {control}
       {hint && !error && (
         <p id={hintId} className="field__hint">
           {hint}

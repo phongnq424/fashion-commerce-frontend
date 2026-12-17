@@ -9,6 +9,13 @@ import { useLanguage } from '@shared/hooks/useLanguage';
 import { isPlatformStaff } from '../../services/platformService';
 import '../AdminScreens.css';
 
+// 3 việc chính của quản trị sàn, hiển thị ở cột trái kèm icon
+const FEATURES = [
+  { key: 'sellers', icon: 'store' },
+  { key: 'moderation', icon: 'shield' },
+  { key: 'payouts', icon: 'wallet' },
+];
+
 
 /**
  * /login — Đăng nhập TRANG QUẢN TRỊ SÀN (app riêng, http://localhost:5174). CHỈ vai trò PLATFORM_*.
@@ -67,30 +74,52 @@ function AdminLoginScreen() {
 
   return (
     <div className="admin-login">
-      <section className="admin-login__brand" aria-hidden="true">
-        <div className="admin-login__brand-inner">
+      <section className="admin-login__brand">
+        <div className="admin-login__brand-logo">
           <Logo />
-          <h1>{t('market.admin.loginTitle')}</h1>
+        </div>
+        <div className="admin-login__brand-inner">
+          <h1>
+            <span>{t('market.admin.loginTitleLead')}</span>
+            <span className="admin-login__brand-name">TrendyLab</span>
+          </h1>
           <p>{t('market.admin.loginText')}</p>
+          <span className="admin-login__rule" aria-hidden="true" />
           <ul>
-            {['sellers', 'moderation', 'payouts'].map((key) => (
+            {FEATURES.map(({ key, icon }) => (
               <li key={key}>
-                <Icon name="check" size={18} />
-                {t(`market.admin.loginFeatures.${key}`)}
+                <span className="admin-login__feature-icon">
+                  <Icon name={icon} size={22} />
+                </span>
+                <span>{t(`market.admin.loginFeatures.${key}`)}</span>
               </li>
             ))}
           </ul>
         </div>
+        <p className="admin-login__tagline">
+          TrendyLab <span aria-hidden="true">·</span> Grow together
+        </p>
       </section>
 
       <main className="admin-login__panel" id="main-content">
+        <div className="admin-login__decor" aria-hidden="true">
+          <span className="admin-login__deco admin-login__deco--top" />
+          <span className="admin-login__deco admin-login__deco--bottom" />
+          <Icon name="sparkle" size={28} filled strokeWidth={0} className="admin-login__sparkle" />
+        </div>
+
         <form className="admin-login__form" onSubmit={submit} noValidate>
           <div className="admin-login__mobile-logo">
             <Logo />
           </div>
-          <span className="admin-top__tag">{t('market.admin.brandTag')}</span>
-          <h2>{t('admin.login.title')}</h2>
-          <p className="account-muted">{t('admin.login.subtitle')}</p>
+          <span className="admin-login__tag">
+            <Icon name="shieldPlain" size={16} />
+            {t('market.admin.brandTag')}
+          </span>
+          <div className="admin-login__heading">
+            <h2>{t('admin.login.title')}</h2>
+            <p>{t('market.admin.loginSubtitle')}</p>
+          </div>
 
           {formError && (
             <p className="admin-note admin-note--danger" role="alert">
@@ -106,31 +135,35 @@ function AdminLoginScreen() {
             value={form.email}
             placeholder="ten@trendylab.vn"
             error={errors.email}
+            startIcon="mail"
             onChange={(e) => setForm({ ...form, email: e.target.value })}
           />
-          <div className="admin-login__password">
-            <Input
-              label={t('admin.login.password')}
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              value={form.password}
-              error={errors.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-            />
-            <button
-              type="button"
-              className="admin-login__eye"
-              aria-label={showPassword ? t('admin.login.hidePassword') : t('admin.login.showPassword')}
-              onClick={() => setShowPassword((v) => !v)}
-            >
-              <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
-            </button>
-          </div>
-          <Button type="submit" fullWidth disabled={loading}>
+          <Input
+            label={t('admin.login.password')}
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            value={form.password}
+            error={errors.password}
+            startIcon="lock"
+            endSlot={
+              <button
+                type="button"
+                className="admin-login__eye"
+                aria-label={showPassword ? t('admin.login.hidePassword') : t('admin.login.showPassword')}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                <Icon name={showPassword ? 'eye' : 'eyeOff'} size={20} />
+              </button>
+            }
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+          />
+          <Button type="submit" fullWidth disabled={loading} className="admin-login__submit">
             {loading ? t('admin.login.loading') : t('admin.login.submit')}
           </Button>
-          <p className="cell-sub admin-login__help">{t('admin.login.help')}</p>
-
+          <p className="admin-login__help">
+            <span>{t('admin.login.help')}</span>
+          </p>
         </form>
       </main>
     </div>

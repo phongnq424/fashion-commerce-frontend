@@ -169,8 +169,14 @@ const marketEn = {
     admin: {
       brandTag: 'Platform admin',
       loginTitle: 'TrendyLab platform admin',
-      loginText: 'For TrendyLab staff: review sellers, products and reviews, and approve shop payouts.',
-      loginFeatures: { sellers: 'Review shop applications', moderation: 'Handle reported products', payouts: 'Approve shop payouts' },
+      loginTitleLead: 'Platform admin',
+      loginText: 'The admin workspace for the team that runs and safeguards the TrendyLab platform.',
+      loginSubtitle: 'Use the staff account issued to you to access the system.',
+      loginFeatures: {
+        sellers: 'Review shop applications.',
+        moderation: 'Moderate and handle reported products.',
+        payouts: 'Manage and approve shop payout requests.',
+      },
       navGroups: { overview: 'Overview', sellers: 'Sellers', operations: 'Operations', system: 'System' },
       nav: {
         dashboard: 'Overview',

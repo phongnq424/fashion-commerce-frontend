@@ -16,6 +16,7 @@ import {
 } from '../../services/searchService';
 import { formatPrice } from '../../utils/format';
 import SearchFilters from './components/SearchFilters';
+import ShopResults from './components/ShopResults';
 import './SearchScreen.css';
 
 // Danh mục lấy từ menu (constants/navigation.js): chỉ Áo / Quần / Đầm & Váy (Backend không có danh mục con)
@@ -41,6 +42,7 @@ function readFilters(params) {
 /**
  * /search?q=... — Trang kết quả tìm kiếm (bố cục phổ biến: bộ lọc cột trái | lưới sản phẩm bên phải).
  * Dữ liệu: sản phẩm đang bán của mọi shop (GET /products) qua services/searchService.js.
+ * Shop có tên khớp từ khoá hiện ở đầu cột kết quả (components/ShopResults.jsx).
  * Bộ lọc nằm trên đường dẫn -> gửi link cho người khác vẫn giữ nguyên kết quả.
  */
 function SearchScreen({ onAddToCart }) {
@@ -186,6 +188,9 @@ function SearchScreen({ onAddToCart }) {
           />
 
           <div className="search-page__main">
+            {/* Gõ đúng / gần đúng tên shop đã đăng ký trên sàn -> hiện thẻ shop + nút "Xem shop" (như Shopee) */}
+            <ShopResults query={filters.q} />
+
             {chips.length > 0 && (
               <div className="search-chips">
                 {chips.map((chip) => (

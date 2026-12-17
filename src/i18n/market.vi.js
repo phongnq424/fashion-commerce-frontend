@@ -168,8 +168,14 @@ const marketVi = {
     admin: {
       brandTag: 'Quản trị sàn',
       loginTitle: 'Quản trị sàn TrendyLab',
-      loginText: 'Dành cho nhân viên TrendyLab: kiểm duyệt người bán, sản phẩm, đánh giá và duyệt rút tiền cho shop.',
-      loginFeatures: { sellers: 'Duyệt hồ sơ mở shop', moderation: 'Xử lý sản phẩm bị báo cáo', payouts: 'Duyệt rút tiền cho shop' },
+      loginTitleLead: 'Quản trị sàn',
+      loginText: 'Không gian quản trị dành cho đội ngũ vận hành và kiểm soát hệ thống TrendyLab.',
+      loginSubtitle: 'Sử dụng tài khoản nhân viên được cấp để truy cập hệ thống.',
+      loginFeatures: {
+        sellers: 'Duyệt hồ sơ mở shop.',
+        moderation: 'Kiểm duyệt và xử lý sản phẩm bị báo cáo.',
+        payouts: 'Quản lý và duyệt yêu cầu rút tiền cho shop.',
+      },
       navGroups: { overview: 'Tổng quan', sellers: 'Người bán', operations: 'Vận hành', system: 'Hệ thống' },
       nav: {
         dashboard: 'Tổng quan',
