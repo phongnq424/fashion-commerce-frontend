@@ -14,7 +14,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "preview:admin": "vite preview --config vite.admin.config.js",
-    "test": "node --test src/services/contracts.test.js src/components/AuthModal/validation.test.js mock-server/lib/routes/auth.test.js mock-server/lib/routes/contracts.test.js"
+    "test": "node --test src/services/contracts.test.js src/components/AuthModal/validation.test.js mock-server/lib/routes/auth.test.js mock-server/lib/routes/contracts.test.js mock-server/lib/shipping.test.js"
   },
   "dependencies": {
     "react": "^19.3.1",

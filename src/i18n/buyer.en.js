@@ -160,8 +160,13 @@ const buyerEn = {
     discount: 'Discount',
     cancel: 'Cancel order',
     cancelled: 'Order cancelled.',
+    confirmReceived: 'Order received',
+    confirmReceivedHint: 'Confirm the items reached you as described. The order then completes and the shop gets paid.',
+    receivedConfirmed: 'Thanks for confirming receipt.',
     errors: {
       notCancellable: 'The shop has already processed this order, so it can no longer be cancelled.',
+      notDelivered: 'You can confirm only after the carrier reports delivery.',
+      returnInProgress: 'This order has an open return request; finish or cancel it first.',
       reviewNotEligible: "This item can't be reviewed (not delivered yet or already reviewed).",
     },
   },

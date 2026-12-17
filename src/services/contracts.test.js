@@ -9,11 +9,81 @@ function service(path, exports, dependencies = {}) {
   const filename = fileURLToPath(new URL(path, import.meta.url));
   const source = readFileSync(filename, 'utf8')
     .replace(/^import[\s\S]*?;\s*/gm, '')
+    .replace(/import\.meta\.env/g, '({})')
     .replace(/\bexport\s+(?=(?:async\s+)?function|const|class)/g, '');
   return vm.runInNewContext(`${source}\n;({${exports.join(',')}})`, {
     URLSearchParams, console, Date, ...dependencies,
   }, { filename });
 }
+
+test('simultaneous identical GETs share transport only until completion and never across users', async () => {
+  let token = 'first-user';
+  let release;
+  let calls = 0;
+  const { apiClient } = service('./apiClient.js', ['apiClient'], {
+    Headers, FormData,
+    readAuthSession: () => ({ accessToken: token }),
+    fetch: () => { calls++; return new Promise((resolve) => { release = () => resolve(new Response('{}')); }); },
+  });
+  const first = apiClient.get('/products');
+  const duplicate = apiClient.get('/products');
+  assert.equal(first, duplicate);
+  assert.equal(calls, 1);
+  release(); await first;
+  const next = apiClient.get('/products');
+  assert.equal(calls, 2);
+  release(); await next;
+  const oldUser = apiClient.get('/products'); const finishOld = release;
+  token = 'second-user';
+  const newUser = apiClient.get('/products');
+  assert.equal(calls, 4);
+  finishOld(); release(); await Promise.all([oldUser, newUser]);
+});
+
+test('GET with caller cancellation does not share transport and failed GETs can be retried', async () => {
+  let calls = 0;
+  const { apiClient } = service('./apiClient.js', ['apiClient'], {
+    Headers, FormData, readAuthSession: () => null,
+    fetch: async () => { calls++; return new Response('{}', { status: calls < 3 ? 500 : 200 }); },
+  });
+  await Promise.allSettled([apiClient.get('/products', { signal: new AbortController().signal }),
+    apiClient.get('/products', { signal: new AbortController().signal })]);
+  assert.equal(calls, 2);
+  await apiClient.get('/products');
+  assert.equal(calls, 3);
+});
+
+test('public catalog GETs also share transport and never send an Authorization header', async () => {
+  let calls = 0; let release;
+  const { apiClient } = service('./apiClient.js', ['apiClient'], {
+    Headers, FormData, readAuthSession: () => ({ accessToken: 'signed-in' }),
+    fetch: (path, options) => {
+      calls++; assert.equal(options.headers.has('Authorization'), false);
+      return new Promise((resolve) => { release = () => resolve(new Response('{}')); });
+    },
+  });
+  const first = apiClient.get('/products', { auth: false });
+  const duplicate = apiClient.get('/products', { auth: false });
+  assert.equal(first, duplicate); assert.equal(calls, 1);
+  release(); await first;
+});
+
+test('a mutation invalidates a pending GET and its late completion cannot remove the fresh request', async () => {
+  const finishes = [];
+  const { apiClient } = service('./apiClient.js', ['apiClient'], {
+    Headers, FormData, readAuthSession: () => null,
+    fetch: (path, options) => options.method === 'GET'
+      ? new Promise((resolve) => finishes.push(() => resolve(new Response('{}'))))
+      : Promise.resolve(new Response('{}')),
+  });
+  const stale = apiClient.get('/cart');
+  await apiClient.post('/cart/items', { quantity: 1 });
+  const fresh = apiClient.get('/cart');
+  assert.notEqual(stale, fresh);
+  finishes[0](); await stale;
+  assert.equal(apiClient.get('/cart'), fresh);
+  finishes[1](); await fresh;
+});
 
 test('payout sends the caller retry key in the required header', async () => {
   let sent;

@@ -19,9 +19,18 @@ import { apiClient } from '@shared/services/apiClient';
 //                     POST /admin/finance/payouts/{id}/approve|reject { expectedVersion, note }
 //                     POST /admin/finance/payouts/{id}/paid { expectedVersion, paymentReference, note? }
 //                     GET|PUT /admin/finance/shops/{shopId}/settings
+//   Vận chuyển (platform.shipping.operate — PLATFORM_OPERATIONS)
+//                     GET  /admin/shipping/shipments?status=&mode=&q= | GET /admin/shipping/shipments/{id}
+//                     POST /admin/shipping/shipments/{id}/simulate { providerStatus, externalEventId?, location?, description? } (chỉ MOCK/MANUAL)
+//                     POST /admin/shipping/shipments/{id}/sync     (đọc trạng thái GHN Staging)
+//                     GET  /admin/shipping/disputes?status=        | POST /admin/shipping/disputes/{id}/resolve { resolutionNote }
+//   Thu hộ COD        GET  /admin/cod-collections?shopId=&status= | GET /admin/cod-collections/{id}
+//                     POST .../{id}/collect|fail   (platform.cod.collect — vận hành)
+//                     POST .../{id}/reconcile      (platform.cod.reconcile — tài chính; không ghi sổ)
+//   Giải ngân         GET  /admin/settlements/releases?shopId= | POST /admin/settlements/run (hệ thống tự chạy định kỳ)
 // =====================================================================
 
-export const ADMIN_ROLES = ['PLATFORM_ADMIN', 'PLATFORM_MODERATOR', 'PLATFORM_SUPPORT'];
+export const ADMIN_ROLES = ['PLATFORM_ADMIN', 'PLATFORM_MODERATOR', 'PLATFORM_SUPPORT', 'PLATFORM_OPERATIONS', 'PLATFORM_FINANCE_OPERATOR'];
 export const isPlatformStaff = (user) => (user?.roles ?? []).some((role) => ADMIN_ROLES.includes(role));
 
 export const PAGE = 20;
@@ -112,6 +121,52 @@ export const markPayoutPaid = (payout, { paymentReference, note }) =>
 
 // ----- Gom nhiều trang (BE giới hạn limit ≤ 100, không trả tổng số) -----
 // Dùng cho dashboard / tra cứu: tải lần lượt tới khi hết hoặc chạm maxPages.
+// ----- Vận chuyển (vận hành nền tảng) -----
+export const SHIPMENT_STATUSES = ['REQUESTED', 'CREATED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED', 'RETURNING', 'RETURNED', 'CANCELLED', 'EXCEPTION'];
+export const SHIPPING_MODES = ['MOCK', 'GHN_STAGING', 'MANUAL'];
+// Sự kiện mô phỏng được (mã GHN gốc hoặc tên đã chuẩn hoá đều hợp lệ ở Backend)
+export const SIMULATABLE_EVENTS = ['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED', 'RETURNING', 'RETURNED', 'CANCELLED', 'EXCEPTION'];
+export const DISPUTE_STATUSES = ['OPEN', 'RESOLVED'];
+export const getShipments = ({ status = '', mode = '', query = '', limit = PAGE, offset = 0 } = {}) =>
+  apiClient.get(`/admin/shipping/shipments?${qs({ status, mode, q: query, limit, offset })}`);
+export const getShipment = (id) => apiClient.get(`/admin/shipping/shipments/${enc(id)}`);
+export const simulateShipmentEvent = (id, { providerStatus, externalEventId, location, description }) =>
+  apiClient.post(`/admin/shipping/shipments/${enc(id)}/simulate`, {
+    providerStatus,
+    externalEventId: externalEventId?.trim() || null,
+    location: location?.trim() || null,
+    description: description?.trim() || null,
+  });
+export const syncShipment = (id) => apiClient.post(`/admin/shipping/shipments/${enc(id)}/sync`);
+// Backend trả mảng -> bọc thành SliceResponse cho useAdminList
+export const getShippingDisputes = ({ status = '', limit = PAGE, offset = 0 } = {}) =>
+  apiClient.get(`/admin/shipping/disputes?${qs({ status, limit, offset })}`).then((items) => ({ items, hasMore: items.length === limit }));
+export const resolveShippingDispute = (id, resolutionNote) =>
+  apiClient.post(`/admin/shipping/disputes/${enc(id)}/resolve`, { resolutionNote: resolutionNote.trim() });
+
+// ----- Thu hộ COD: vận hành ghi nhận thu, tài chính đối soát -----
+export const COD_STATUSES = ['AWAITING_COLLECTION', 'COLLECTION_FAILED', 'COLLECTED', 'RECONCILED', 'CANCELLED'];
+export const getCodCollections = ({ status = '', shopId = '', limit = PAGE, offset = 0 } = {}) =>
+  apiClient.get(`/admin/cod-collections?${qs({ status, shopId, limit, offset })}`);
+export const getCodCollection = (id) => apiClient.get(`/admin/cod-collections/${enc(id)}`);
+export const confirmCodCollected = (id, { amountCollectedMinor, collectionReference, note }) =>
+  apiClient.post(`/admin/cod-collections/${enc(id)}/collect`, {
+    amountCollectedMinor: Number(amountCollectedMinor),
+    collectionReference: collectionReference.trim(),
+    note: note?.trim() || null,
+  });
+export const failCodCollection = (id, reason) => apiClient.post(`/admin/cod-collections/${enc(id)}/fail`, { reason: reason.trim() });
+export const reconcileCodCollection = (id, { reconciliationReference, note }) =>
+  apiClient.post(`/admin/cod-collections/${enc(id)}/reconcile`, {
+    reconciliationReference: reconciliationReference.trim(),
+    note: note?.trim() || null,
+  });
+
+// ----- Giải ngân cho shop (hệ thống thực hiện, 1 lần / đơn) -----
+export const getSettlementReleases = ({ shopId = '', limit = PAGE, offset = 0 } = {}) =>
+  apiClient.get(`/admin/settlements/releases?${qs({ shopId, limit, offset })}`);
+export const runSettlementNow = () => apiClient.post('/admin/settlements/run');
+
 export async function getAllPages(fetchPage, params = {}, maxPages = 20) {
   const items = [];
   for (let page = 0; page < maxPages; page += 1) {

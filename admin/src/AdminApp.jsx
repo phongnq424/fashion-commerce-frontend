@@ -15,6 +15,11 @@ import AdminReviewsScreen from './screens/reviews/AdminReviewsScreen';
 import PayoutScreen from './screens/payouts/PayoutScreen';
 import UserListScreen from './screens/users/UserListScreen';
 import RoleListScreen from './screens/roles/RoleListScreen';
+import ShipmentListScreen from './screens/shipping/ShipmentListScreen';
+import ShipmentDetailScreen from './screens/shipping/ShipmentDetailScreen';
+import ShippingDisputeScreen from './screens/shipping/ShippingDisputeScreen';
+import CodOperationsScreen from './screens/cod/CodOperationsScreen';
+import SettlementScreen from './screens/settlements/SettlementScreen';
 
 /**
  * BẢNG ĐỊNH TUYẾN TRANG QUẢN TRỊ (gốc "/" của app 5174)
@@ -26,6 +31,10 @@ import RoleListScreen from './screens/roles/RoleListScreen';
  *   /orders(/:id)          tra cứu đơn để hỗ trợ khách — GET /admin/orders
  *   /reviews               ẩn / khôi phục đánh giá    — /admin/reviews
  *   /payouts               duyệt rút tiền của shop     — /admin/finance/payouts
+ *   /shipping(/:id)        vận đơn: mô phỏng (MOCK/MANUAL), đồng bộ GHN Staging — /admin/shipping/shipments
+ *   /shipping-disputes     báo cáo sai lệch vận chuyển của shop — /admin/shipping/disputes
+ *   /cod                   thu hộ COD: vận hành ghi nhận thu, tài chính đối soát — /admin/cod-collections
+ *   /settlements           giải ngân hệ thống (1 lần / đơn) — /admin/settlements
  *   /users, /roles         tài khoản, vai trò & quyền — /admin/users, /admin/roles, /admin/permissions
  */
 function AdminApp() {
@@ -47,6 +56,11 @@ function AdminApp() {
           <Route path="orders/:orderId" element={<AdminOrderDetailScreen />} />
           <Route path="reviews" element={<AdminReviewsScreen onNotify={notify} />} />
           <Route path="payouts" element={<PayoutScreen onNotify={notify} />} />
+          <Route path="shipping" element={<ShipmentListScreen />} />
+          <Route path="shipping/:shipmentId" element={<ShipmentDetailScreen onNotify={notify} />} />
+          <Route path="shipping-disputes" element={<ShippingDisputeScreen onNotify={notify} />} />
+          <Route path="cod" element={<CodOperationsScreen onNotify={notify} />} />
+          <Route path="settlements" element={<SettlementScreen onNotify={notify} />} />
           <Route path="users" element={<UserListScreen onNotify={notify} />} />
           <Route path="roles" element={<RoleListScreen onNotify={notify} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

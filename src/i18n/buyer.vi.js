@@ -190,8 +190,13 @@ const buyerVi = {
     discount: 'Giảm giá',
     cancel: 'Hủy đơn hàng',
     cancelled: 'Đã hủy đơn hàng.',
+    confirmReceived: 'Đã nhận được hàng',
+    confirmReceivedHint: 'Xác nhận hàng đã đến tay bạn và đúng mô tả. Sau khi xác nhận, đơn hoàn tất và tiền được chuyển cho shop.',
+    receivedConfirmed: 'Cảm ơn bạn đã xác nhận nhận hàng.',
     errors: {
       notCancellable: 'Đơn hàng đã được shop xử lý nên không thể hủy nữa.',
+      notDelivered: 'Chỉ xác nhận được sau khi đơn vị vận chuyển báo đã giao.',
+      returnInProgress: 'Đơn đang có yêu cầu trả hàng, hãy hoàn tất hoặc hủy yêu cầu trước.',
       reviewNotEligible: 'Sản phẩm này chưa thể đánh giá (chưa giao hoặc đã đánh giá rồi).',
     },
   },

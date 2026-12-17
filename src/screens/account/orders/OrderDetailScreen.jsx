@@ -10,6 +10,7 @@ import { formatAddressLine } from '../../../services/addressService';
 import {
   cancelMyOrder,
   CANCELLABLE_ORDER_STATUSES,
+  confirmReceived,
   getMyOrder,
   RETURNABLE_SHOP_ORDER_STATUSES,
   REVIEWABLE_SHOP_ORDER_STATUSES,
@@ -25,6 +26,8 @@ import ReviewDialog from './components/ReviewDialog';
 const ERROR_KEYS = {
   ORDER_NOT_CANCELLABLE: 'orderDetail.errors.notCancellable',
   REVIEW_NOT_ELIGIBLE: 'orderDetail.errors.reviewNotEligible',
+  SHOP_ORDER_NOT_DELIVERED: 'orderDetail.errors.notDelivered',
+  RETURN_IN_PROGRESS: 'orderDetail.errors.returnInProgress',
 };
 
 /**
@@ -42,6 +45,7 @@ function OrderDetailScreen({ onNotify }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reviewing, setReviewing] = useState(null); // OrderItemResponse đang đánh giá
   const [reviews, setReviews] = useState({});
+  const [confirming, setConfirming] = useState(null); // shopOrderId đang gửi xác nhận
 
   const load = useCallback(async () => {
     setStatus('loading');
@@ -73,6 +77,18 @@ function OrderDetailScreen({ onNotify }) {
     } catch (error) {
       setCancelOpen(false);
       fail(error);
+    }
+  };
+
+  const handleConfirmReceived = async (shopOrderId) => {
+    setConfirming(shopOrderId);
+    try {
+      setOrder(await confirmReceived(orderId, shopOrderId));
+      onNotify?.('success', t('orderDetail.receivedConfirmed'));
+    } catch (error) {
+      fail(error);
+    } finally {
+      setConfirming(null);
     }
   };
 
@@ -263,6 +279,12 @@ function OrderDetailScreen({ onNotify }) {
                   <span>
                     {t('orderDetail.shopTotal')}: <strong>{formatPrice(shop.totalMinor, language)}</strong>
                   </span>
+                  {shop.status === 'DELIVERED' && (
+                    <Button size="sm" disabled={confirming === shop.id} onClick={() => handleConfirmReceived(shop.id)} title={t('orderDetail.confirmReceivedHint')}>
+                      <Icon name="check" size={16} />
+                      {t('orderDetail.confirmReceived')}
+                    </Button>
+                  )}
                   {canReturn && (
                     <Button
                       as={Link}

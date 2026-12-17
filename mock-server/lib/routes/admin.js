@@ -1,11 +1,39 @@
 // Quản trị sàn (/admin/**)
 import { requireAdmin } from '../guard.js';
+import { applyCarrierEvent, collectCod, disputeView, moveCod, runSettlement, SHIPMENT_STATUSES } from '../shipping.js';
 import { financeEntry, orderResponse, shopResponse, shopSummary } from '../logic.js';
 import { bad, byNewest, clone, conflict, fail, notFound, now, pushNotification, slice, uuid } from '../util.js';
 
 const MODERATORS = ['PLATFORM_ADMIN', 'PLATFORM_MODERATOR'];
 const SUPPORT = ['PLATFORM_ADMIN', 'PLATFORM_SUPPORT'];
 const ADMIN = ['PLATFORM_ADMIN'];
+// V29: vận hành (platform.shipping.operate, platform.cod.collect) và tài chính (platform.cod.reconcile, platform.settlement.read)
+const OPERATIONS = ['PLATFORM_ADMIN', 'PLATFORM_OPERATIONS'];
+const FINANCE = ['PLATFORM_ADMIN', 'PLATFORM_FINANCE_OPERATOR'];
+const COD_STAFF = ['PLATFORM_ADMIN', 'PLATFORM_OPERATIONS', 'PLATFORM_FINANCE_OPERATOR'];
+
+function adminShipmentSummary(db, so) {
+  const s = so.shipment;
+  const shop = db.shops.find((x) => x.id === so.shopId);
+  const cod = db.cod.find((c) => c.shopOrderId === so.id);
+  return {
+    id: s.id, shopOrderId: so.id, shopOrderNumber: so.shopOrderNumber, shopId: so.shopId, shopName: shop?.name ?? null,
+    shopOrderStatus: so.status, paymentMethod: so.paymentMethod, carrierCode: s.carrierCode, providerMode: s.providerMode ?? 'MANUAL',
+    requestState: s.requestState ?? 'CONFIRMED', status: s.status, trackingNumber: s.trackingNumber, lastProviderStatus: s.lastProviderStatus ?? null,
+    lastProviderError: s.lastProviderError ?? null, providerFeeMinor: s.providerFeeMinor ?? null, codStatus: cod?.status ?? null,
+    openDisputes: (db.shippingDisputes ?? []).filter((d) => d.shopOrderId === so.id && d.status === 'OPEN').length,
+    deliveredAt: s.deliveredAt, updatedAt: s.updatedAt,
+  };
+}
+const shipmentOrder = (db, shipmentId) => db.shopOrders.find((so) => so.shipment?.id === shipmentId) ?? notFound('SHIPMENT_NOT_FOUND');
+const shipmentDetail = (db, so) => ({
+  shipment: adminShipmentSummary(db, so),
+  events: clone(so.shipment.events),
+  inbox: (db.shippingInbox ?? []).filter((i) => i.shipmentId === so.shipment.id),
+  disputes: (db.shippingDisputes ?? []).filter((d) => d.shopOrderId === so.id).map((d) => disputeView(db, d)),
+});
+const codView = (db, c) => ({ ...clone(c), shopOrderStatus: db.shopOrders.find((so) => so.id === c.shopOrderId)?.status ?? null });
+const findCod = (db, id) => db.cod.find((c) => c.id === id) ?? notFound('COD_COLLECTION_NOT_FOUND');
 
 const platformRoles = (u) => u.roles.filter((r) => r !== 'CUSTOMER');
 const userSummary = (u) => ({ id: u.id, email: u.email, phone: u.phone, displayName: u.displayName, status: u.status, version: u.version, roles: platformRoles(u), lastLoginAt: u.lastLoginAt, createdAt: u.createdAt });
@@ -329,5 +357,107 @@ export const adminRoutes = [
     ctx.db.financeEntries.unshift({ id: uuid(), shopId: shop.id, type: 'PAYOUT_PAID', amountMinor: 0, balanceAfterMinor: shop.finance.account.availableBalanceMinor, currency: 'VND', referenceType: 'SHOP_PAYOUT', referenceId: p.id, description: `Đã chuyển khoản ${p.payoutNumber} (${reference})`, occurredAt: now() });
     pushNotification(ctx.db, shop.ownerUserId, 'SHOP_PAYOUT_PAID', 'Đã chuyển tiền cho shop', `${p.payoutNumber}: ${reference}`, { payoutId: p.id });
     return clone(p);
+  }],
+
+  // ----- Vận chuyển (vận hành nền tảng) -----
+  ['GET', '/admin/shipping/shipments', (ctx) => {
+    requireAdmin(ctx, OPERATIONS);
+    const status = ctx.query.get('status');
+    const mode = ctx.query.get('mode');
+    const q = (ctx.query.get('q') ?? '').trim().toLowerCase();
+    if (status && !SHIPMENT_STATUSES.includes(status)) bad('SHIPMENT_STATUS_INVALID');
+    const rows = ctx.db.shopOrders
+      .filter((so) => so.shipment)
+      .filter((so) => (!status || so.shipment.status === status) && (!mode || (so.shipment.providerMode ?? 'MANUAL') === mode))
+      .filter((so) => !q || so.shopOrderNumber.toLowerCase().includes(q) || String(so.shipment.trackingNumber ?? '').toLowerCase().includes(q))
+      .sort((a, b) => String(b.shipment.updatedAt).localeCompare(String(a.shipment.updatedAt)))
+      .map((so) => adminShipmentSummary(ctx.db, so));
+    return slice(rows, ctx.query);
+  }],
+  ['GET', '/admin/shipping/shipments/{shipmentId}', (ctx) => {
+    requireAdmin(ctx, OPERATIONS);
+    return shipmentDetail(ctx.db, shipmentOrder(ctx.db, ctx.params.shipmentId));
+  }],
+  ['POST', '/admin/shipping/shipments/{shipmentId}/simulate', (ctx) => {
+    requireAdmin(ctx, OPERATIONS);
+    const so = shipmentOrder(ctx.db, ctx.params.shipmentId);
+    const mode = so.shipment.providerMode ?? 'MANUAL';
+    if (!['MOCK', 'MANUAL'].includes(mode)) fail(409, 'SHIPPING_SIMULATION_FORBIDDEN', 'Only MOCK and MANUAL shipments can be simulated');
+    const providerStatus = String(ctx.body?.providerStatus ?? '').trim();
+    if (!SHIPMENT_STATUSES.includes(providerStatus.toUpperCase())) bad('SHIPMENT_STATUS_INVALID');
+    const externalKey = ctx.body?.externalEventId?.trim() || uuid();
+    const outcome = applyCarrierEvent(ctx.db, so, { source: `${mode}_SIMULATOR`, externalKey, providerStatus, location: ctx.body?.location ?? null, description: ctx.body?.description ?? null });
+    if (outcome === 'IGNORED') fail(409, 'SHIPMENT_TRANSITION_INVALID', 'Event does not move the shipment forward');
+    return shipmentDetail(ctx.db, so);
+  }],
+  ['POST', '/admin/shipping/shipments/{shipmentId}/sync', (ctx) => {
+    requireAdmin(ctx, OPERATIONS);
+    shipmentOrder(ctx.db, ctx.params.shipmentId);
+    fail(409, 'SHIPMENT_NOT_GHN', 'Only confirmed GHN Staging shipments sync');
+  }],
+  ['GET', '/admin/shipping/disputes', (ctx) => {
+    requireAdmin(ctx, OPERATIONS);
+    const status = ctx.query.get('status');
+    const limit = Number(ctx.query.get('limit') ?? 20);
+    const offset = Number(ctx.query.get('offset') ?? 0);
+    return (ctx.db.shippingDisputes ?? []).filter((d) => !status || d.status === status).slice(offset, offset + limit).map((d) => disputeView(ctx.db, d));
+  }],
+  ['POST', '/admin/shipping/disputes/{disputeId}/resolve', (ctx) => {
+    const me = requireAdmin(ctx, OPERATIONS);
+    const d = (ctx.db.shippingDisputes ?? []).find((x) => x.id === ctx.params.disputeId) ?? notFound('DISPUTE_NOT_FOUND');
+    if (d.status !== 'OPEN') conflict('DISPUTE_STATUS_INVALID');
+    Object.assign(d, { status: 'RESOLVED', resolutionNote: required(ctx.body?.resolutionNote), resolvedBy: me.id, resolvedAt: now() });
+    return disputeView(ctx.db, d);
+  }],
+
+  // ----- Thu hộ COD: vận hành ghi nhận thu, tài chính đối soát (không ghi sổ) -----
+  ['GET', '/admin/cod-collections', (ctx) => {
+    requireAdmin(ctx, COD_STAFF);
+    const status = ctx.query.get('status');
+    const shopId = ctx.query.get('shopId');
+    return slice(ctx.db.cod.filter((c) => (!status || c.status === status) && (!shopId || c.shopId === shopId)).sort(byNewest()).map((c) => codView(ctx.db, c)), ctx.query);
+  }],
+  ['GET', '/admin/cod-collections/{collectionId}', (ctx) => {
+    requireAdmin(ctx, COD_STAFF);
+    return codView(ctx.db, findCod(ctx.db, ctx.params.collectionId));
+  }],
+  ['POST', '/admin/cod-collections/{collectionId}/collect', (ctx) => {
+    const me = requireAdmin(ctx, OPERATIONS);
+    const c = findCod(ctx.db, ctx.params.collectionId);
+    const so = ctx.db.shopOrders.find((x) => x.id === c.shopOrderId);
+    if (!['AWAITING_COLLECTION', 'COLLECTION_FAILED'].includes(c.status)) conflict('COD_COLLECTION_NOT_COLLECTABLE');
+    if (!['DELIVERED', 'COMPLETED'].includes(so.status)) fail(409, 'COD_ORDER_NOT_DELIVERED', 'Order is not delivered');
+    if (Number(ctx.body?.amountCollectedMinor) !== c.expectedAmountMinor) fail(422, 'COD_AMOUNT_MISMATCH', 'Collected amount must equal the expected amount');
+    collectCod(ctx.db, c, me.id, required(ctx.body?.collectionReference));
+    return codView(ctx.db, c);
+  }],
+  ['POST', '/admin/cod-collections/{collectionId}/fail', (ctx) => {
+    const me = requireAdmin(ctx, OPERATIONS);
+    const c = findCod(ctx.db, ctx.params.collectionId);
+    if (c.status !== 'AWAITING_COLLECTION') conflict('COD_COLLECTION_NOT_FAILABLE');
+    const reason = required(ctx.body?.reason);
+    moveCod(c, 'COLLECTION_FAILED', me.id, { reason });
+    Object.assign(c, { failureReason: reason, paymentStatus: 'FAILED' });
+    return codView(ctx.db, c);
+  }],
+  ['POST', '/admin/cod-collections/{collectionId}/reconcile', (ctx) => {
+    const me = requireAdmin(ctx, FINANCE);
+    const c = findCod(ctx.db, ctx.params.collectionId);
+    if (c.status !== 'COLLECTED') conflict('COD_COLLECTION_NOT_RECONCILABLE');
+    const reference = required(ctx.body?.reconciliationReference);
+    moveCod(c, 'RECONCILED', me.id, { reference });
+    Object.assign(c, { reconciledAt: now(), reconciledBy: me.id, reconciliationReference: reference, reconciliationNote: ctx.body?.note ?? null });
+    return codView(ctx.db, c);
+  }],
+
+  // ----- Giải ngân (hệ thống) -----
+  ['GET', '/admin/settlements/releases', (ctx) => {
+    requireAdmin(ctx, FINANCE);
+    const shopId = ctx.query.get('shopId');
+    return slice((ctx.db.settlementReleases ?? []).filter((r) => !shopId || r.shopId === shopId), ctx.query);
+  }],
+  ['POST', '/admin/settlements/run', (ctx) => {
+    requireAdmin(ctx, FINANCE);
+    return runSettlement(ctx.db);
   }],
 ];

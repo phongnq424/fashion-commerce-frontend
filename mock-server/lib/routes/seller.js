@@ -1,7 +1,6 @@
 // Kênh người bán: đăng ký bán hàng, shop, nhân viên, sản phẩm, đơn, COD, trả hàng, voucher, tài chính, báo cáo
 import { effectiveShopPermissions, requireShop, requireUser } from '../guard.js';
 import {
-  completeShopOrder,
   financeEntry,
   findVariant,
   productResponse,
@@ -14,6 +13,7 @@ import {
   shopSummary,
   syncOrderStatus,
 } from '../logic.js';
+import { disputeView, mockFee, shipmentState, SHIPPING_MODES } from '../shipping.js';
 import { reviewResponse } from './auth.js';
 import { moveReturn, returnResponse, returnSummary } from './buyer.js';
 import { bad, byNewest, clone, conflict, fail, notFound, now, pushNotification, slice, slugify, uuid } from '../util.js';
@@ -107,16 +107,6 @@ function touch(db, so, status) {
 const STATUS_TEXT = { PROCESSING: 'Shop đã xác nhận đơn', READY_TO_SHIP: 'Shop đã đóng gói', SHIPPED: 'Đơn đang được giao', COMPLETED: 'Giao hàng thành công', CANCELLED: 'Đơn đã bị hủy' };
 const notifyBuyer = (db, so) => pushNotification(db, so.buyerId, `ORDER_${so.status}`, STATUS_TEXT[so.status] ?? 'Cập nhật đơn hàng', `Đơn ${so.shopOrderNumber}: ${STATUS_TEXT[so.status] ?? so.status}.`, { orderId: so.orderId, shopOrderId: so.id });
 
-function syncPayment(db, so) {
-  const order = orderOf(db, so);
-  const cods = db.cod.filter((c) => c.orderId === order.id && c.status !== 'CANCELLED');
-  if (cods.length && cods.every((c) => ['COLLECTED', 'RECONCILED'].includes(c.status))) {
-    order.payment.status = 'PAID';
-    order.payment.paidAt = order.payment.paidAt ?? now();
-    order.paidAt = order.paidAt ?? now();
-  }
-}
-
 // COD summary
 const codSummary = (db, c) => ({
   id: c.id,
@@ -135,11 +125,26 @@ const codSummary = (db, c) => ({
   reconciledAt: c.reconciledAt,
   updatedAt: c.updatedAt,
 });
-function moveCod(c, toStatus, actorUserId, extra = {}) {
-  c.events.push({ id: uuid(), fromStatus: c.status, toStatus, actorUserId, amountMinor: extra.amountMinor ?? null, reference: extra.reference ?? null, reason: extra.reason ?? null, occurredAt: now(), createdAt: now() });
-  c.status = toStatus;
-  c.version += 1;
-  c.updatedAt = now();
+// Hãng vận chuyển shop đã bật (từ hồ sơ mở shop; shop mẫu: chỉ GHN)
+const shopProviders = (db, shop) =>
+  db.onboardings.find((row) => row.shop?.shopId === shop.id)?.shippingProviders ??
+  PROVIDERS.map((provider) => ({ ...provider, available: true, enabled: provider.code === 'GHN', pickupAddressId: null }));
+
+// Kiểm tra ParcelRequest giống ShippingBookingService.parcel() của Backend
+function parcelRequest(ctx, so) {
+  const b = ctx.body ?? {};
+  if (so.status !== 'READY_TO_SHIP') fail(409, 'SHOP_ORDER_NOT_READY', 'Shop order must be READY_TO_SHIP');
+  const mode = SHIPPING_MODES.find((m) => m.mode === b.mode);
+  if (!mode) bad('SHIPPING_MODE_INVALID');
+  if (!mode.available) fail(422, 'GHN_STAGING_NOT_CONFIGURED', 'GHN Staging token and ShopId are not configured on the server');
+  const dims = ['lengthCm', 'widthCm', 'heightCm'];
+  if (!(b.weightGram >= 1 && b.weightGram <= 50000) || dims.some((k) => !(b[k] >= 1 && b[k] <= 200))) bad();
+  const shop = ctx.db.shops.find((s) => s.id === so.shopId);
+  const carrier = shopProviders(ctx.db, shop).find((p) => p.code === b.carrierCode && p.enabled && p.available);
+  if (!carrier) fail(422, 'SHIPPING_PROVIDER_NOT_CONFIGURED', 'Carrier is not enabled with an active pickup address for this shop');
+  if (b.mode === 'GHN_STAGING' && b.carrierCode !== 'GHN') bad('GHN_CARRIER_REQUIRED');
+  if (b.mode === 'MANUAL' && !String(b.trackingNumber ?? '').trim()) bad('TRACKING_NUMBER_REQUIRED');
+  return { ...b, trackingNumber: b.trackingNumber?.trim() ?? null };
 }
 
 // ---------------------------------------------------------------- voucher
@@ -307,10 +312,7 @@ export const sellerRoutes = [
   }],
   ['GET', '/shops/{shopId}/shipping-providers', (ctx) => {
     const { shop } = requireShop(ctx, ctx.params.shopId);
-    const onboarding = ctx.db.onboardings.find((row) => row.shop.shopId === shop.id);
-    return clone(onboarding?.shippingProviders ?? PROVIDERS.map((provider) => ({
-      ...provider, available: true, enabled: provider.code === 'GHN', pickupAddressId: null,
-    })));
+    return clone(shopProviders(ctx.db, shop));
   }],
   ['GET', '/shops/{shopId}/settings', (ctx) => ({ shopId: ctx.params.shopId, ...clone(requireShop(ctx, ctx.params.shopId).shop.settings) })],
   ['PUT', '/shops/{shopId}/settings', (ctx) => {
@@ -619,39 +621,55 @@ export const sellerRoutes = [
     notifyBuyer(ctx.db, so);
     return shopOrderDetail(so);
   }],
-  ['POST', '/shops/{shopId}/orders/{shopOrderId}/dispatch', (ctx) => {
-    const { shop, so } = shopOrder(ctx, ctx.params.shopId, ctx.params.shopOrderId);
-    if (so.status !== 'READY_TO_SHIP') fail(409, 'SHOP_ORDER_TRANSITION_INVALID', 'Invalid transition');
-    if (!/^[A-Za-z0-9._-]+$/.test(ctx.body.carrierCode ?? '')) bad();
+  // ----- Vận chuyển: shop chỉ yêu cầu / xem / báo sai lệch (không tự đổi trạng thái giao hàng) -----
+  ['GET', '/shipping/modes', () => clone(SHIPPING_MODES)],
+  ['POST', '/shops/{shopId}/orders/{shopOrderId}/shipping-quote', (ctx) => {
+    const { so } = shopOrder(ctx, ctx.params.shopId, ctx.params.shopOrderId, 'orders');
+    const parcel = parcelRequest(ctx, so);
+    return { mode: parcel.mode, feeMinor: mockFee(parcel), estimatedDeliveryAt: new Date(Date.now() + 3 * 86400000).toISOString(), sandbox: parcel.mode !== 'MANUAL' };
+  }],
+  ['POST', '/shops/{shopId}/orders/{shopOrderId}/shipping-request', (ctx) => {
+    const { shop, so } = shopOrder(ctx, ctx.params.shopId, ctx.params.shopOrderId, 'orders');
+    const parcel = parcelRequest(ctx, so);
+    const existing = so.shipment;
+    if (existing && (existing.requestState ?? 'CONFIRMED') === 'CONFIRMED' && existing.status !== 'CANCELLED') {
+      if ((existing.providerMode ?? 'MANUAL') !== parcel.mode || existing.carrierCode !== parcel.carrierCode) fail(409, 'SHIPMENT_ALREADY_REQUESTED', 'Shipment already requested with another mode or carrier');
+      return shopOrderDetail(so); // idempotent: gửi lại không tạo vận đơn trùng
+    }
+    const attempt = existing ? (existing.bookingAttempt ?? 1) + 1 : 1;
+    const code = `FC${so.id.replace(/-/g, '').slice(0, 20)}${attempt > 1 ? `R${attempt}` : ''}`;
     const at = now();
-    so.shipment = { id: uuid(), carrierCode: ctx.body.carrierCode, serviceCode: ctx.body.serviceCode ?? null, trackingNumber: ctx.body.trackingNumber ?? null, origin: clone(shop.pickupAddress), destination: clone(so.recipient), shippingFeeMinor: so.shippingFeeMinor, status: 'PICKED_UP', shippedAt: at, estimatedDeliveryAt: ctx.body.estimatedDeliveryAt ?? null, deliveredAt: null, createdAt: at, updatedAt: at, events: [{ id: uuid(), status: 'PICKED_UP', location: shop.pickupAddress?.province ?? null, description: 'Đơn vị vận chuyển đã lấy hàng', occurredAt: at, createdAt: at }] };
-    touch(ctx.db, so, 'SHIPPED');
-    notifyBuyer(ctx.db, so);
+    so.shipment = {
+      id: existing?.id ?? uuid(), carrierCode: parcel.carrierCode, serviceCode: null,
+      trackingNumber: parcel.mode === 'MANUAL' ? parcel.trackingNumber : `MOCK-${code}`,
+      origin: clone(shop.pickupAddress), destination: clone(so.recipient), shippingFeeMinor: so.shippingFeeMinor,
+      status: 'CREATED', providerMode: parcel.mode, requestState: 'CONFIRMED', bookingAttempt: attempt, clientOrderCode: code,
+      providerFeeMinor: parcel.mode === 'MANUAL' ? null : mockFee(parcel), lastProviderStatus: null, lastProviderError: null,
+      shippedAt: null, estimatedDeliveryAt: new Date(Date.now() + 3 * 86400000).toISOString(), deliveredAt: null, createdAt: at, updatedAt: at,
+      events: [{ id: uuid(), status: 'CREATED', location: null, description: `${parcel.mode} booking confirmed`, occurredAt: at, createdAt: at }],
+    };
+    so.updatedAt = at;
     return shopOrderDetail(so);
   }],
-  ['POST', '/shops/{shopId}/orders/{shopOrderId}/shipment-status', (ctx) => {
-    const { so } = shopOrder(ctx, ctx.params.shopId, ctx.params.shopOrderId);
-    const TRANSITIONS = { PICKED_UP: ['IN_TRANSIT', 'DELIVERY_FAILED'], IN_TRANSIT: ['OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED'], OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED'], DELIVERY_FAILED: ['IN_TRANSIT', 'RETURNING'], RETURNING: ['RETURNED'] };
-    if (!so.shipment) fail(409, 'SHIPMENT_NOT_FOUND', 'No shipment');
-    const next = ctx.body.status;
-    if (!(TRANSITIONS[so.shipment.status] ?? []).includes(next)) fail(409, 'SHIPMENT_TRANSITION_INVALID', `Shipment cannot transition from ${so.shipment.status} to ${next}`);
-    const at = now();
-    so.shipment.events.push({ id: uuid(), status: next, location: ctx.body.location ?? null, description: ctx.body.description ?? null, occurredAt: at, createdAt: at });
-    Object.assign(so.shipment, { status: next, updatedAt: at });
-    if (next === 'DELIVERED') {
-      so.shipment.deliveredAt = at;
-      completeShopOrder(ctx.db, so);
-      touch(ctx.db, so);
-      notifyBuyer(ctx.db, so);
-    } else if (next === 'RETURNED') {
-      releaseStock(ctx.db, so);
-      const cod = ctx.db.cod.find((c) => c.shopOrderId === so.id);
-      if (cod) Object.assign(cod, { status: 'CANCELLED', paymentStatus: 'CANCELLED', updatedAt: at });
-      touch(ctx.db, so, 'RETURNED');
-    } else {
-      touch(ctx.db, so);
-    }
-    return shopOrderDetail(so);
+  ['GET', '/shops/{shopId}/orders/{shopOrderId}/shipping-state', (ctx) => {
+    const { so } = shopOrder(ctx, ctx.params.shopId, ctx.params.shopOrderId, 'orders.read');
+    if (!so.shipment) notFound('SHIPMENT_NOT_FOUND');
+    return shipmentState(so);
+  }],
+  ['POST', '/shops/{shopId}/orders/{shopOrderId}/shipping-dispute', (ctx) => {
+    const { me, so } = shopOrder(ctx, ctx.params.shopId, ctx.params.shopOrderId, 'orders');
+    if (!so.shipment) notFound('SHIPMENT_NOT_FOUND');
+    const reason = String(ctx.body?.reason ?? '').trim();
+    if (!reason || reason.length > 500) bad();
+    const row = { id: uuid(), shipmentId: so.shipment.id, shopOrderId: so.id, shopId: so.shopId, reportedBy: me.id, reason, status: 'OPEN', resolutionNote: null, resolvedBy: null, createdAt: now(), resolvedAt: null };
+    (ctx.db.shippingDisputes ??= []).unshift(row);
+    return disputeView(ctx.db, row);
+  }],
+  ['GET', '/shops/{shopId}/shipping-disputes', (ctx) => {
+    const { shop } = requireShop(ctx, ctx.params.shopId, 'orders.read');
+    const limit = Number(ctx.query.get('limit') ?? 20);
+    const offset = Number(ctx.query.get('offset') ?? 0);
+    return (ctx.db.shippingDisputes ?? []).filter((d) => d.shopId === shop.id).slice(offset, offset + limit).map((d) => disputeView(ctx.db, d));
   }],
 
   // ----- COD -----
@@ -666,36 +684,10 @@ export const sellerRoutes = [
     if (!c) notFound('COD_COLLECTION_NOT_FOUND');
     return clone(c);
   }],
-  ['POST', '/shops/{shopId}/cod-payments/{collectionId}/collect', (ctx) => {
-    const { shop, me } = requireShop(ctx, ctx.params.shopId, 'orders');
-    const c = ctx.db.cod.find((x) => x.id === ctx.params.collectionId && x.shopId === shop.id);
-    if (!c) notFound('COD_COLLECTION_NOT_FOUND');
-    const so = ctx.db.shopOrders.find((x) => x.id === c.shopOrderId);
-    if (!['AWAITING_COLLECTION', 'COLLECTION_FAILED'].includes(c.status)) conflict('COD_COLLECTION_TRANSITION_INVALID');
-    if (!['DELIVERED', 'COMPLETED'].includes(so.status)) fail(409, 'COD_ORDER_NOT_DELIVERED', 'Đơn chưa giao xong');
-    if (Number(ctx.body.amountCollectedMinor) !== c.expectedAmountMinor) fail(422, 'COD_AMOUNT_MISMATCH', 'Số tiền thu phải bằng số tiền dự kiến');
-    moveCod(c, 'COLLECTED', me.id, { amountMinor: c.expectedAmountMinor, reference: ctx.body.collectionReference });
-    Object.assign(c, { collectedAmountMinor: c.expectedAmountMinor, collectionReference: ctx.body.collectionReference, collectedAt: now(), collectedBy: me.id, paymentStatus: 'PAID' });
-    syncPayment(ctx.db, so);
-    return clone(c);
-  }],
-  ['POST', '/shops/{shopId}/cod-payments/{collectionId}/fail', (ctx) => {
-    const { shop, me } = requireShop(ctx, ctx.params.shopId, 'orders');
-    const c = ctx.db.cod.find((x) => x.id === ctx.params.collectionId && x.shopId === shop.id);
-    if (!c) notFound('COD_COLLECTION_NOT_FOUND');
-    if (c.status !== 'AWAITING_COLLECTION') conflict('COD_COLLECTION_TRANSITION_INVALID');
-    moveCod(c, 'COLLECTION_FAILED', me.id, { reason: ctx.body.reason });
-    Object.assign(c, { failureReason: ctx.body.reason, paymentStatus: 'FAILED' });
-    return clone(c);
-  }],
-  ['POST', '/shops/{shopId}/cod-payments/{collectionId}/reconcile', (ctx) => {
-    const { shop, me } = requireShop(ctx, ctx.params.shopId, 'orders');
-    const c = ctx.db.cod.find((x) => x.id === ctx.params.collectionId && x.shopId === shop.id);
-    if (!c) notFound('COD_COLLECTION_NOT_FOUND');
-    if (c.status !== 'COLLECTED') conflict('COD_COLLECTION_TRANSITION_INVALID');
-    moveCod(c, 'RECONCILED', me.id, { reference: ctx.body.reconciliationReference });
-    Object.assign(c, { reconciledAt: now(), reconciledBy: me.id, reconciliationReference: ctx.body.reconciliationReference, reconciliationNote: ctx.body.note ?? null });
-    return clone(c);
+  // Giải ngân (chỉ xem; hệ thống thực hiện) — MOCK/GHN_STAGING là bản ghi mô phỏng, không cộng số dư.
+  ['GET', '/shops/{shopId}/settlement-releases', (ctx) => {
+    const { shop } = requireShop(ctx, ctx.params.shopId, 'orders.read');
+    return slice((ctx.db.settlementReleases ?? []).filter((r) => r.shopId === shop.id), ctx.query);
   }],
 
   // ----- Trả hàng phía shop -----

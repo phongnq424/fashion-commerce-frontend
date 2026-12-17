@@ -15,11 +15,14 @@ import {
   CANCELLABLE,
   cancelShopOrder,
   confirmShopOrder,
-  dispatchShopOrder,
+  getShippingModes,
+  getShippingState,
+  getShopDisputes,
   getShopOrder,
   markReadyToShip,
-  SHIPMENT_TRANSITIONS,
-  updateShipmentStatus,
+  quoteShipping,
+  reportShippingDispute,
+  requestShipping,
 } from '../../../services/seller/sellerOrderService';
 import { getShopShippingProviders } from '../../../services/seller/shopService';
 import { formatPrice } from '../../../utils/format';
@@ -27,50 +30,189 @@ import { formatDateTime, formatOptions, statusTone } from '../../../utils/status
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 
-const STEPS = ['PENDING_CONFIRMATION', 'PROCESSING', 'READY_TO_SHIP', 'SHIPPED', 'COMPLETED'];
+const STEPS = ['PENDING_CONFIRMATION', 'PROCESSING', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED', 'COMPLETED'];
 
 const ERROR_KEYS = {
   SHOP_ORDER_NOT_CONFIRMABLE: 'seller.orders.errors.notConfirmable',
   SHOP_ORDER_NOT_CANCELLABLE: 'seller.orders.errors.notCancellable',
-  SHOP_ORDER_NOT_DISPATCHABLE: 'seller.orders.errors.notDispatchable',
-  SHIPMENT_TRANSITION_INVALID: 'seller.orders.errors.transition',
+  SHOP_ORDER_NOT_READY: 'seller.orders.errors.notReady',
   SHIPPING_PROVIDER_NOT_CONFIGURED: 'seller.orders.errors.provider',
-  SHIPMENT_ESTIMATE_INVALID: 'seller.orders.errors.estimate',
+  SHIPMENT_ALREADY_REQUESTED: 'seller.orders.errors.alreadyRequested',
+  SHIPMENT_ATTEMPTS_EXHAUSTED: 'seller.orders.errors.attempts',
+  GHN_STAGING_NOT_CONFIGURED: 'seller.orders.errors.ghnNotConfigured',
+  GHN_CARRIER_REQUIRED: 'seller.orders.errors.ghnCarrier',
+  GHN_ADDRESS_MAPPING_REQUIRED: 'seller.orders.errors.ghnAddress',
+  GHN_COD_LIMIT_EXCEEDED: 'seller.orders.errors.codLimit',
+  TRACKING_NUMBER_REQUIRED: 'seller.orders.errors.tracking',
+  GHN_STAGING_UNAVAILABLE: 'seller.orders.errors.unavailable',
 };
 
-// Ngày mai (yyyy-mm-dd) — mặc định cho "Dự kiến giao"
-const plusDays = (days) => {
-  const date = new Date(Date.now() + days * 86400000);
-  return date.toISOString().slice(0, 10);
-};
+/** Thông báo lỗi dễ hiểu cho các mã lỗi vận chuyển (503 = hãng không phản hồi, thử lại an toàn). */
+export function shippingErrorMessage(t, error) {
+  if (ERROR_KEYS[error?.code]) return t(ERROR_KEYS[error.code]);
+  if (error?.status === 503) return t('seller.orders.errors.unavailable');
+  if (error?.status === 422 && error?.code) return t('seller.orders.errors.rejected', { code: error.code });
+  return t('account.actionError');
+}
+
+const blankParcel = { mode: '', carrierCode: '', weightGram: '500', lengthCm: '20', widthCm: '15', heightCm: '10', ghnToWardIdV2: '', ghnToDistrictId: '', ghnToWardCode: '', trackingNumber: '' };
+const digits = (value) => value.replace(/\D/g, '');
+
+// Form gói hàng + báo giá + gửi yêu cầu vận chuyển (READY_TO_SHIP). Gửi lại khi UNCERTAIN giữ nguyên hình thức/hãng.
+function ShippingRequestForm({ order, state, modes, providers, busy, onRun, onError, cancelBtn }) {
+  const { t, language } = useLanguage();
+  const pending = state && ['PENDING', 'UNCERTAIN'].includes(state.requestState);
+  const firstAvailable = modes.find((m) => m.available)?.mode ?? '';
+  const [form, setForm] = useState(() => ({
+    ...blankParcel,
+    mode: pending ? state.providerMode : firstAvailable,
+    carrierCode: pending ? order.shipment?.carrierCode ?? '' : providers[0]?.code ?? '',
+  }));
+  const [quote, setQuote] = useState(null);
+  const [quoting, setQuoting] = useState(false);
+
+  useEffect(() => {
+    setForm((f) => ({ ...f, mode: f.mode || firstAvailable, carrierCode: f.carrierCode || providers[0]?.code || '' }));
+  }, [firstAvailable, providers]);
+
+  const set = (patch) => {
+    setQuote(null);
+    setForm((f) => {
+      const next = { ...f, ...patch };
+      // GHN Staging chỉ đi với hãng GHN: tự chọn nếu shop đã bật.
+      if (patch.mode === 'GHN_STAGING') {
+        const ghn = providers.find((p) => p.code?.toUpperCase() === 'GHN');
+        if (ghn) next.carrierCode = ghn.code;
+      }
+      return next;
+    });
+  };
+
+  const ghn = form.mode === 'GHN_STAGING';
+  const manual = form.mode === 'MANUAL';
+  const parcelOk = ['weightGram', 'lengthCm', 'widthCm', 'heightCm'].every((k) => Number(form[k]) > 0);
+  const ghnOk = !ghn || form.ghnToWardIdV2 || (form.ghnToDistrictId && form.ghnToWardCode.trim());
+  const valid = form.mode && form.carrierCode && parcelOk && ghnOk && (!manual || form.trackingNumber.trim());
+  const modeOptions = modes.map((m) => ({
+    id: m.mode,
+    name: `${t(`seller.orders.panel.modes.${m.mode}`)}${m.sandbox ? ` · ${t('seller.orders.panel.sandboxTag')}` : ''}${m.available ? '' : ` (${t('seller.orders.panel.notConfigured')})`}`,
+  }));
+  const selectedMode = modes.find((m) => m.mode === form.mode);
+
+  const runQuote = async () => {
+    setQuoting(true);
+    try {
+      setQuote(await quoteShipping(order.shopId, order.id, form));
+    } catch (error) {
+      console.error(error);
+      onError(shippingErrorMessage(t, error));
+    } finally {
+      setQuoting(false);
+    }
+  };
+
+  return (
+    <>
+      {state?.requestState === 'UNCERTAIN' && (
+        <p className="seller-note seller-note--warning" role="status">
+          <Icon name="alert" size={18} />
+          <span>
+            <strong>{t('seller.orders.panel.uncertainTitle')}.</strong> {t('seller.orders.panel.uncertainText')}
+          </span>
+        </p>
+      )}
+      {state?.requestState === 'FAILED' && (
+        <p className="seller-note seller-note--warning" role="status">
+          <Icon name="alert" size={18} />
+          <span>{t('seller.orders.panel.failedText', { error: state.lastProviderError ?? '—' })}</span>
+        </p>
+      )}
+      {providers.length === 0 ? (
+        <p className="seller-note seller-note--warning">
+          <Icon name="alert" size={18} />
+          <span>{t('seller.orders.errors.provider')}</span>
+        </p>
+      ) : (
+        <>
+          <div className="seller-form__row seller-form__row--3">
+            <Select label={t('seller.orders.panel.mode')} options={modeOptions} value={form.mode} disabled={pending} onChange={(value) => set({ mode: value })} hint={selectedMode?.description} />
+            <Select label={t('seller.orders.panel.carrier')} options={providers.map((p) => ({ id: p.code, name: p.name }))} value={form.carrierCode} disabled={pending} onChange={(value) => set({ carrierCode: value })} />
+            {manual && <Input label={t('seller.orders.panel.trackingManual')} value={form.trackingNumber} maxLength={120} onChange={(e) => set({ trackingNumber: e.target.value })} />}
+          </div>
+          <div className="seller-form__row seller-form__row--4">
+            {['weightGram', 'lengthCm', 'widthCm', 'heightCm'].map((key) => (
+              <Input key={key} label={t(`seller.orders.panel.${key.replace(/Gram|Cm/, '')}`)} inputMode="numeric" value={form[key]} onChange={(e) => set({ [key]: digits(e.target.value) })} />
+            ))}
+          </div>
+          {ghn && (
+            <div className="seller-form__row seller-form__row--3">
+              <Input label={t('seller.orders.panel.ghnWardIdV2')} inputMode="numeric" value={form.ghnToWardIdV2} hint={t('seller.orders.panel.ghnHint')} onChange={(e) => set({ ghnToWardIdV2: digits(e.target.value) })} />
+              <Input label={t('seller.orders.panel.ghnDistrictId')} inputMode="numeric" value={form.ghnToDistrictId} onChange={(e) => set({ ghnToDistrictId: digits(e.target.value) })} />
+              <Input label={t('seller.orders.panel.ghnWardCode')} value={form.ghnToWardCode} maxLength={20} onChange={(e) => set({ ghnToWardCode: e.target.value.replace(/[^0-9A-Za-z]/g, '') })} />
+            </div>
+          )}
+          {quote && (
+            <p className="seller-note" role="status">
+              <Icon name="truck" size={18} />
+              <span>
+                {t('seller.orders.panel.quoteResult', { fee: formatPrice(quote.feeMinor, language) })}
+                {quote.estimatedDeliveryAt && ` · ${t('seller.orders.panel.quoteEta', { date: formatDateTime(quote.estimatedDeliveryAt, language) })}`}
+                {quote.sandbox && ` — ${t('seller.orders.panel.quoteSandbox')}`}
+              </span>
+            </p>
+          )}
+        </>
+      )}
+      <div className="seller-form__actions">
+        {cancelBtn}
+        <Button variant="outline" disabled={busy || quoting || !valid || manual} onClick={runQuote}>
+          {t('seller.orders.panel.quote')}
+        </Button>
+        <Button disabled={busy || !valid || !selectedMode?.available} onClick={() => onRun((shopId) => requestShipping(shopId, order.id, form), 'seller.orders.toast.requested')}>
+          {state?.requestState === 'UNCERTAIN' ? t('seller.orders.panel.retry') : t('seller.orders.panel.request')}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+// Báo sai lệch vận chuyển — shop KHÔNG tự sửa trạng thái/COD; vận hành nền tảng xử lý.
+function DisputeForm({ order, busy, onRun }) {
+  const { t } = useLanguage();
+  const [reason, setReason] = useState('');
+  return (
+    <div className="seller-form dispute-form">
+      <Textarea label={t('seller.orders.panel.disputeTitle')} value={reason} maxLength={500} rows={2} placeholder={t('seller.orders.panel.disputePlaceholder')} onChange={(e) => setReason(e.target.value)} />
+      <div className="seller-form__actions">
+        <Button
+          variant="outline"
+          disabled={busy || !reason.trim()}
+          onClick={async () => {
+            if (await onRun((shopId) => reportShippingDispute(shopId, order.id, reason), 'seller.orders.toast.disputed', { keepOrder: true })) setReason('');
+          }}
+        >
+          {t('seller.orders.panel.disputeSubmit')}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 // Khối VIỆC CẦN LÀM theo trạng thái đơn (đặt trên cùng để người bán thấy ngay)
-function ActionPanel({ order, providers, busy, onRun, onCancel }) {
+function ActionPanel({ order, state, modes, providers, busy, onRun, onError, onCancel }) {
   const { can } = useSeller();
   const { t } = useLanguage();
   const [note, setNote] = useState('');
-  const [dispatch, setDispatch] = useState({ carrierCode: '', trackingNumber: '', eta: plusDays(3) });
-  const nextStatuses = SHIPMENT_TRANSITIONS[order.shipment?.status] ?? [];
-  const [shipment, setShipment] = useState({ status: nextStatuses[0] ?? '', location: '', description: '' });
 
-  useEffect(() => {
-    setDispatch((d) => ({ ...d, carrierCode: d.carrierCode || providers[0]?.code || '' }));
-  }, [providers]);
-
-  useEffect(() => {
-    setShipment((s) => ({ ...s, status: (SHIPMENT_TRANSITIONS[order.shipment?.status] ?? [])[0] ?? '' }));
-  }, [order.shipment?.status]);
-
-  const requiredPermission = ['READY_TO_SHIP', 'SHIPPED'].includes(order.status) ? 'shop.shipping.update' : 'shop.orders.process';
-  if (!can(requiredPermission)) return null;
-  const canCancel = can('shop.orders.process') && CANCELLABLE.includes(order.status);
+  const canCancel = can('shop.orders.process') && CANCELLABLE.includes(order.status) && state?.requestState !== 'CONFIRMED';
   const cancelBtn = canCancel && (
     <Button variant="outline" className="btn--danger-outline" disabled={busy} onClick={onCancel}>
       {t('seller.orders.actions.cancel')}
     </Button>
   );
+  const disputeForm = can('shop.shipping.dispute') && state && <DisputeForm order={order} busy={busy} onRun={onRun} />;
 
-  if (order.status === 'PENDING_CONFIRMATION') {
+  if (order.status === 'PENDING_CONFIRMATION' && can('shop.orders.process')) {
     return (
       <section className="account-card action-panel">
         <h2 className="account-card__title">
@@ -89,7 +231,7 @@ function ActionPanel({ order, providers, busy, onRun, onCancel }) {
     );
   }
 
-  if (order.status === 'PROCESSING') {
+  if (order.status === 'PROCESSING' && can('shop.orders.process')) {
     return (
       <section className="account-card action-panel">
         <h2 className="account-card__title">
@@ -107,68 +249,52 @@ function ActionPanel({ order, providers, busy, onRun, onCancel }) {
     );
   }
 
-  if (order.status === 'READY_TO_SHIP') {
+  if (order.status === 'READY_TO_SHIP' && state?.requestState === 'CONFIRMED') {
     return (
       <section className="account-card action-panel">
         <h2 className="account-card__title">
           <Icon name="truck" size={18} />
-          {t('seller.orders.panel.dispatchTitle')}
+          {t('seller.orders.panel.waitingTitle')}
         </h2>
-        <p className="account-muted">{t('seller.orders.panel.dispatchText')}</p>
-        {providers.length === 0 ? (
-          <p className="seller-note seller-note--warning">
-            <Icon name="alert" size={18} />
-            <span>{t('seller.orders.errors.provider')}</span>
-          </p>
-        ) : (
-          <div className="seller-form__row seller-form__row--3">
-            <Select label={t('seller.orders.panel.carrier')} options={providers.map((p) => ({ id: p.code, name: p.name }))} value={dispatch.carrierCode} onChange={(value) => setDispatch({ ...dispatch, carrierCode: value })} />
-            <Input label={t('returns.trackingNumber')} value={dispatch.trackingNumber} maxLength={120} onChange={(e) => setDispatch({ ...dispatch, trackingNumber: e.target.value })} />
-            <Input label={t('seller.orders.panel.eta')} type="date" min={plusDays(1)} value={dispatch.eta} onChange={(e) => setDispatch({ ...dispatch, eta: e.target.value })} />
-          </div>
-        )}
-        <div className="seller-form__actions">
-          {cancelBtn}
-          <Button
-            disabled={busy || providers.length === 0 || !dispatch.carrierCode}
-            onClick={() =>
-              onRun(
-                (shopId) =>
-                  dispatchShopOrder(shopId, order.id, {
-                    carrierCode: dispatch.carrierCode,
-                    trackingNumber: dispatch.trackingNumber,
-                    estimatedDeliveryAt: dispatch.eta ? new Date(`${dispatch.eta}T17:00:00`).toISOString() : null,
-                  }),
-                'seller.orders.toast.dispatched',
-              )
-            }
-          >
-            {t('seller.orders.actions.dispatch')}
-          </Button>
-        </div>
+        <p className="account-muted">{t('seller.orders.panel.waitingText')}</p>
+        {disputeForm}
       </section>
     );
   }
 
-  if (order.status === 'SHIPPED' && nextStatuses.length > 0) {
+  if (order.status === 'READY_TO_SHIP' && can('shop.shipping.request')) {
     return (
       <section className="account-card action-panel">
         <h2 className="account-card__title">
           <Icon name="truck" size={18} />
-          {t('seller.orders.panel.trackTitle')}
+          {t('seller.orders.panel.shipTitle')}
         </h2>
-        <p className="account-muted">{t('seller.orders.panel.trackText')}</p>
-        <div className="seller-form__row seller-form__row--3">
-          <Select label={t('seller.orders.panel.newStatus')} options={nextStatuses.map((s) => ({ id: s, name: t(`seller.shipmentStatus.${s}`) }))} value={shipment.status} onChange={(value) => setShipment({ ...shipment, status: value })} />
-          <Input label={t('seller.orders.panel.location')} value={shipment.location} onChange={(e) => setShipment({ ...shipment, location: e.target.value })} />
-          <Input label={t('seller.orders.panel.description')} value={shipment.description} onChange={(e) => setShipment({ ...shipment, description: e.target.value })} />
-        </div>
-        {shipment.status === 'DELIVERED' && <p className="cell-sub">{t('seller.orders.panel.deliveredHint')}</p>}
-        <div className="seller-form__actions">
-          <Button disabled={busy || !shipment.status} onClick={() => onRun((shopId) => updateShipmentStatus(shopId, order.id, shipment), 'seller.orders.toast.tracked')}>
-            {t('seller.orders.actions.updateShipment')}
-          </Button>
-        </div>
+        <p className="account-muted">{t('seller.orders.panel.shipText')}</p>
+        <ShippingRequestForm
+          key={`${state?.requestState ?? 'new'}-${modes.length}`}
+          order={order}
+          state={state}
+          modes={modes}
+          providers={providers}
+          busy={busy}
+          onRun={onRun}
+          onError={onError}
+          cancelBtn={cancelBtn}
+        />
+      </section>
+    );
+  }
+
+  if (['SHIPPED', 'DELIVERED'].includes(order.status)) {
+    const delivered = order.status === 'DELIVERED';
+    return (
+      <section className="account-card action-panel">
+        <h2 className="account-card__title">
+          <Icon name="truck" size={18} />
+          {t(delivered ? 'seller.orders.panel.deliveredTitle' : 'seller.orders.panel.inTransitTitle')}
+        </h2>
+        <p className="account-muted">{t(delivered ? 'seller.orders.panel.deliveredText' : 'seller.orders.panel.inTransitText')}</p>
+        {disputeForm}
       </section>
     );
   }
@@ -180,37 +306,60 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
   const { t, language } = useLanguage();
   const [order, setOrder] = useState(null);
   const [providers, setProviders] = useState([]);
+  const [modes, setModes] = useState([]);
+  const [shipping, setShipping] = useState({ state: null, disputes: [] });
   const [status, setStatus] = useState('loading');
   const [busy, setBusy] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState('');
 
+  // Trạng thái yêu cầu vận chuyển + báo cáo sai lệch của đơn (404 = chưa có yêu cầu vận chuyển).
+  const loadShipping = useCallback(async () => {
+    const [state, disputes] = await Promise.all([
+      getShippingState(shopId, shopOrderId).catch(() => null),
+      getShopDisputes(shopId).catch(() => []),
+    ]);
+    setShipping({ state, disputes: disputes.filter((d) => d.shopOrderId === shopOrderId) });
+  }, [shopId, shopOrderId]);
+
   const load = useCallback(async () => {
     try {
-      const [data, list] = await Promise.all([getShopOrder(shopId, shopOrderId), getShopShippingProviders(shopId)]);
+      const [data, list, modeList] = await Promise.all([
+        getShopOrder(shopId, shopOrderId),
+        getShopShippingProviders(shopId),
+        getShippingModes().catch(() => []),
+        loadShipping(),
+      ]);
       setOrder(data);
       setProviders(list);
+      setModes(modeList);
       setStatus('success');
     } catch (error) {
       setStatus(error?.status === 404 ? 'notFound' : 'error');
     }
-  }, [shopId, shopOrderId]);
+  }, [shopId, shopOrderId, loadShipping]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const run = async (action, successKey) => {
+  const notifyError = (message) => onNotify?.('error', message);
+
+  // keepOrder: hành động không trả về đơn (vd. báo sai lệch). Luôn tải lại trạng thái vận chuyển,
+  // kể cả khi lỗi, vì yêu cầu bị UNCERTAIN/FAILED vẫn được ghi lại ở máy chủ.
+  const run = async (action, successKey, { keepOrder = false } = {}) => {
     setBusy(true);
     try {
-      setOrder(await action(shopId));
+      const result = await action(shopId);
+      if (!keepOrder) setOrder(result);
       onNotify?.('success', t(successKey));
       return true;
     } catch (error) {
       console.error(error);
-      onNotify?.('error', t(ERROR_KEYS[error?.code] ?? 'account.actionError'));
+      notifyError(shippingErrorMessage(t, error));
       return false;
     } finally {
+      await loadShipping();
       setBusy(false);
     }
   };
@@ -227,6 +376,7 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
   const step = STEPS.indexOf(order.status);
   const closed = ['CANCELLED', 'RETURNED'].includes(order.status);
   const shipment = order.shipment;
+  const shippingState = shipping.state;
 
   return (
     <SellerPage
@@ -244,7 +394,7 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
               : t('seller.orders.returnedNote')}
           </p>
         ) : (
-          <ol className="order-steps order-steps--5">
+          <ol className="order-steps order-steps--6">
             {STEPS.map((id, index) => (
               <li key={id} className={`order-steps__step ${index <= step ? 'order-steps__step--done' : ''} ${index === step ? 'order-steps__step--current' : ''}`}>
                 <span className="order-steps__dot" aria-hidden="true">
@@ -257,7 +407,7 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
         )}
       </div>
 
-      <ActionPanel order={order} providers={providers} busy={busy} onRun={run} onCancel={() => setCancelOpen(true)} />
+      <ActionPanel order={order} state={shippingState} modes={modes} providers={providers} busy={busy} onRun={run} onError={notifyError} onCancel={() => setCancelOpen(true)} />
 
       <div className="seller-detail">
         <div className="seller-detail__main">
@@ -340,7 +490,42 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
                     <dd>{formatDateTime(shipment.estimatedDeliveryAt, language)}</dd>
                   </div>
                 )}
+                {shippingState && (
+                  <>
+                    <div className="info-list__row">
+                      <dt>{t('seller.orders.panel.mode')}</dt>
+                      <dd>{t(`seller.orders.panel.modes.${shippingState.providerMode}`)}</dd>
+                    </div>
+                    <div className="info-list__row">
+                      <dt>{t('seller.orders.panel.requestState')}</dt>
+                      <dd>
+                        <StatusBadge tone={statusTone(shippingState.requestState)}>{t(`seller.orders.panel.requestStates.${shippingState.requestState}`)}</StatusBadge>
+                        {shippingState.bookingAttempt > 1 && <span className="cell-sub">{t('seller.orders.panel.attempt')} {shippingState.bookingAttempt}</span>}
+                      </dd>
+                    </div>
+                    {shippingState.providerFeeMinor != null && (
+                      <div className="info-list__row">
+                        <dt>{t('seller.orders.panel.providerFee')}</dt>
+                        <dd>{formatPrice(shippingState.providerFeeMinor, language)}</dd>
+                      </div>
+                    )}
+                    {shippingState.lastProviderStatus && (
+                      <div className="info-list__row">
+                        <dt>{t('seller.orders.panel.providerStatus')}</dt>
+                        <dd>
+                          <code className="sku">{shippingState.lastProviderStatus}</code>
+                        </dd>
+                      </div>
+                    )}
+                  </>
+                )}
               </dl>
+              {shippingState?.sandbox && (
+                <p className="seller-note" role="note">
+                  <Icon name="info" size={18} />
+                  <span>{t('seller.orders.panel.sandboxNote')}</span>
+                </p>
+              )}
               <ol className="timeline seller-timeline">
                 {[...shipment.events].reverse().map((event) => (
                   <li key={event.id} className="timeline__item">
@@ -350,6 +535,21 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
                   </li>
                 ))}
               </ol>
+              {shipping.disputes.length > 0 && (
+                <>
+                  <h3 className="seller-subtitle">{t('seller.orders.panel.disputesTitle')}</h3>
+                  <ul className="seller-disputes">
+                    {shipping.disputes.map((d) => (
+                      <li key={d.id}>
+                        <StatusBadge tone={statusTone(d.status)}>{t(`seller.orders.panel.disputeStatus.${d.status}`)}</StatusBadge>
+                        <p>{d.reason}</p>
+                        {d.resolutionNote && <p className="account-muted">{d.resolutionNote}</p>}
+                        <time className="timeline__time">{formatDateTime(d.resolvedAt ?? d.createdAt, language)}</time>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </section>
           )}
         </div>
@@ -416,6 +616,7 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
                 ['placedAt', order.placedAt],
                 ['confirmedAt', order.confirmedAt],
                 ['shippedAt', shipment?.shippedAt],
+                ['deliveredAt', shipment?.deliveredAt],
                 ['completedAt', order.completedAt],
                 ['cancelledAt', order.cancelledAt],
               ]
@@ -466,9 +667,10 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
 /**
  * /seller/orders/:shopOrderId — Xử lý 1 đơn của shop (GET /shops/{shopId}/orders/{id}).
  * Trên cùng là khối VIỆC CẦN LÀM theo trạng thái:
- *   Chờ xác nhận -> Xác nhận (kèm ghi chú) | Đang chuẩn bị -> Đã đóng gói | Chờ lấy hàng -> Giao cho vận chuyển
- *   (chọn hãng đã bật, mã vận đơn, ngày dự kiến) | Đang giao -> Cập nhật hành trình (DELIVERED = hoàn tất đơn)
- *   Hủy đơn: được ở 3 trạng thái đầu, bắt buộc nhập lý do.
+ *   Chờ xác nhận -> Xác nhận | Đang chuẩn bị -> Đã đóng gói | Chờ lấy hàng -> Gửi yêu cầu vận chuyển
+ *   (MOCK / GHN Staging / hãng ngoài; báo giá; gửi lại an toàn khi hãng không phản hồi)
+ *   Đã tạo vận đơn / Đang giao / Đã giao -> chỉ xem + báo sai lệch. Shop KHÔNG tự xác nhận giao hàng hay COD.
+ *   Hủy đơn: được trước khi hãng xác nhận vận đơn, bắt buộc nhập lý do.
  */
 function SellerOrderDetailScreen({ onNotify }) {
   const { shopOrderId } = useParams();

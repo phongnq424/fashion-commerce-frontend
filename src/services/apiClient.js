@@ -5,6 +5,9 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 // Mọi request đi qua proxy của Vite (/api -> http://localhost:8080). Cổng 8080 là Backend thật,
 // hoặc BE giả (npm run mock) khi chạy demo. FE không phân biệt hai trường hợp này.
 let refreshRequest = null;
+// Share only simultaneous, identical GETs (including React StrictMode replays).
+// Nothing is cached after completion, and caller-specific options/signals never share a request.
+const pendingGets = new Map();
 
 export class ApiError extends Error {
     constructor(
@@ -136,27 +139,40 @@ export async function apiRequest(
         throw toApiError(response, data, normalizedPath);
     }
 
+    if (method !== 'GET') pendingGets.clear();
     return data;
 }
 
 export const apiClient = {
     get(path, options) {
-        return apiRequest(path, { ...options, method: 'GET' });
+        if (options && Object.keys(options).some((key) => key !== 'auth')) return apiRequest(path, { ...options, method: 'GET' });
+        const auth = options?.auth !== false;
+        const key = JSON.stringify([auth, auth ? readAuthSession()?.accessToken ?? null : null, path]);
+        if (pendingGets.has(key)) return pendingGets.get(key);
+        const request = apiRequest(path, { ...options, method: 'GET' }).finally(() => {
+            if (pendingGets.get(key) === request) pendingGets.delete(key);
+        });
+        pendingGets.set(key, request);
+        return request;
     },
 
     post(path, body, options) {
+        pendingGets.clear();
         return apiRequest(path, { ...options, method: 'POST', body });
     },
 
     put(path, body, options) {
+        pendingGets.clear();
         return apiRequest(path, { ...options, method: 'PUT', body });
     },
 
     patch(path, body, options) {
+        pendingGets.clear();
         return apiRequest(path, { ...options, method: 'PATCH', body });
     },
 
     delete(path, options) {
+        pendingGets.clear();
         return apiRequest(path, { ...options, method: 'DELETE' });
     },
 };

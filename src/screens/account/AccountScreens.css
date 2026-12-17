@@ -1795,6 +1795,10 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.order-steps--6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .timeline {
   display: grid;
   gap: var(--space-4);
@@ -1897,7 +1901,8 @@
     padding-top: var(--space-2) !important;
   }
 
-  .order-steps--5 .order-steps__label {
+  .order-steps--5 .order-steps__label,
+  .order-steps--6 .order-steps__label {
     font-size: var(--fs-2xs);
   }
 }

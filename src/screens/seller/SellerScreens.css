@@ -595,6 +595,42 @@ a.seller-stat:hover {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.seller-form__row--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Báo cáo sai lệch vận chuyển trên trang chi tiết đơn */
+.dispute-form {
+  margin-top: var(--space-3);
+}
+
+.seller-subtitle {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.seller-disputes {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seller-disputes > li {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.seller-disputes p {
+  margin: 0;
+}
+
 .seller-form__actions {
   display: flex;
   flex-wrap: wrap;
@@ -820,6 +856,10 @@ a.seller-stat:hover {
   .seller-form__row,
   .seller-form__row--3 {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seller-form__row--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

@@ -20,7 +20,6 @@ const NEXT_ACTION = {
   PENDING_CONFIRMATION: 'confirm',
   PROCESSING: 'pack',
   READY_TO_SHIP: 'dispatch',
-  SHIPPED: 'track',
 };
 
 function OrderTable({ shopId, onNotify }) {

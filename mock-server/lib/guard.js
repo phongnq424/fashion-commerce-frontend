@@ -45,14 +45,15 @@ export function effectiveShopPermissions(roles) {
     'shop.product.read': 'catalog', 'shop.product.create': 'catalog', 'shop.product.update': 'catalog',
     'shop.product.publish': 'catalog', 'shop.sku.manage': 'catalog',
     'shop.inventory.read': 'inventory.read', 'shop.inventory.adjust': 'inventory.adjust',
-    'shop.orders.read': 'orders.read', 'shop.orders.process': 'orders', 'shop.shipping.update': 'orders',
+    'shop.orders.read': 'orders.read', 'shop.orders.process': 'orders', 'shop.shipping.request': 'orders', 'shop.shipping.dispute': 'orders',
     'shop.voucher.manage': 'voucher', 'shop.returns.respond': 'returns', 'shop.reviews.reply': 'reviews',
     'shop.sales.read': 'sales', 'shop.payout.request': 'sales', 'shop.refunds.manage': 'sales',
     'shop.staff.read': 'staff.read', 'shop.staff.invite': 'staff.invite', 'shop.staff.roles.manage': 'staff.roles',
     'shop.staff.remove': 'staff.remove',
   };
   const codes = Object.entries(groups).filter(([, group]) => allows(roles, group)).map(([code]) => code);
-  if (roles.some((role) => ['SHOP_OWNER', 'SHOP_STAFF'].includes(role))) codes.push('shop.cod.manage');
+  // COD: shop chỉ xem (vận hành ghi nhận thu, tài chính đối soát) — giống V29.
+  if (roles.some((role) => ['SHOP_OWNER', 'SHOP_STAFF'].includes(role))) codes.push('shop.cod.read');
   return codes;
 }
 

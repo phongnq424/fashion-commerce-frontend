@@ -146,7 +146,7 @@ function ShopSwitcher() {
 
 // Mục menu có hiện với vai trò của tôi trong shop đang chọn không
 const NAV_PERMISSIONS = {
-  orders: 'shop.orders.read', returns: 'shop.returns.respond', cod: 'shop.cod.manage',
+  orders: 'shop.orders.read', returns: 'shop.returns.respond', cod: 'shop.cod.read',
   products: 'shop.product.read', newProduct: 'shop.product.create', inventory: 'shop.inventory.read',
   vouchers: 'shop.voucher.manage', reviews: 'shop.reviews.reply', finance: 'shop.sales.read', reports: 'shop.sales.read',
   profile: 'shop.profile.read', settings: 'shop.settings.manage', staff: 'shop.staff.read',

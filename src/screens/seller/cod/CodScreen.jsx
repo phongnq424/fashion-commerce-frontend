@@ -4,12 +4,10 @@ import Button from '../../../components/common/Button';
 import Dialog from '../../../components/common/Dialog';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
-import Input from '../../../components/common/Input';
 import StatusBadge from '../../../components/common/StatusBadge';
-import Textarea from '../../../components/common/Textarea';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
-import { collectCod, COD_STATUSES, failCod, getAllCodCollections, getCodCollection, reconcileCod } from '../../../services/seller/codService';
+import { COD_STATUSES, getAllCodCollections, getAllSettlementReleases, getCodCollection } from '../../../services/seller/codService';
 import { formatPrice } from '../../../utils/format';
 import { formatDateTime, statusTone } from '../../../utils/status';
 import RequireShop from '../components/RequireShop';
@@ -17,27 +15,21 @@ import SellerPage from '../components/SellerPage';
 
 const TABS = ['all', ...COD_STATUSES];
 
-const ERROR_KEYS = {
-  COD_ORDER_NOT_DELIVERED: 'seller.cod.errors.notDelivered',
-  COD_AMOUNT_MISMATCH: 'seller.cod.errors.amount',
-  COD_COLLECTION_NOT_COLLECTABLE: 'seller.cod.errors.notCollectable',
-  COD_COLLECTION_NOT_RECONCILABLE: 'seller.cod.errors.notReconcilable',
-};
-
-function CodTable({ shopId, onNotify }) {
+function CodTable({ shopId }) {
   const { t, language } = useLanguage();
   const [params, setParams] = useSearchParams();
   const tab = TABS.includes(params.get('status')) ? params.get('status') : 'all';
   const [items, setItems] = useState([]);
+  const [releases, setReleases] = useState([]);
   const [status, setStatus] = useState('loading');
-  const [dialog, setDialog] = useState(null); // { type: collect|fail|reconcile|detail, item }
-  const [form, setForm] = useState({});
+  const [dialog, setDialog] = useState(null); // { item } — lịch sử thu hộ (chỉ xem)
   const [detail, setDetail] = useState(null);
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setItems((await getAllCodCollections(shopId)).items);
+      const [cod, released] = await Promise.all([getAllCodCollections(shopId), getAllSettlementReleases(shopId).catch(() => ({ items: [] }))]);
+      setItems(cod.items);
+      setReleases(released.items);
       setStatus('success');
     } catch (error) {
       console.error(error);
@@ -53,40 +45,24 @@ function CodTable({ shopId, onNotify }) {
   const sum = (statuses) => items.filter((c) => statuses.includes(c.status)).reduce((s, c) => s + (c.collectedAmountMinor ?? c.expectedAmountMinor), 0);
   const shown = items.filter((c) => tab === 'all' || c.status === tab);
 
-  const open = async (type, item) => {
-    setDialog({ type, item });
-    if (type === 'collect') setForm({ amount: String(item.expectedAmountMinor), reference: '', note: '' });
-    if (type === 'fail') setForm({ reason: '' });
-    if (type === 'reconcile') setForm({ reference: '', note: '' });
-    if (type === 'detail') {
-      setDetail(null);
-      setDetail(await getCodCollection(shopId, item.id));
-    }
-  };
-
-  const submit = async () => {
-    const { type, item } = dialog;
-    setBusy(true);
+  const open = async (item) => {
+    setDialog({ item });
+    setDetail(null);
     try {
-      if (type === 'collect') await collectCod(shopId, item.id, { amountCollectedMinor: Number(form.amount), collectionReference: form.reference, note: form.note });
-      if (type === 'fail') await failCod(shopId, item.id, { reason: form.reason });
-      if (type === 'reconcile') await reconcileCod(shopId, item.id, { reconciliationReference: form.reference, note: form.note });
-      onNotify?.('success', t(`seller.cod.toast.${type}`));
-      setDialog(null);
-      await load();
+      setDetail(await getCodCollection(shopId, item.id));
     } catch (error) {
       console.error(error);
-      onNotify?.('error', t(ERROR_KEYS[error?.code] ?? 'account.actionError'));
-    } finally {
-      setBusy(false);
+      setDialog(null);
     }
   };
-
-  const valid =
-    dialog?.type === 'collect' ? form.amount && form.reference?.trim() : dialog?.type === 'fail' ? form.reason?.trim() : dialog?.type === 'reconcile' ? form.reference?.trim() : true;
 
   return (
     <>
+      <p className="seller-note" role="note">
+        <Icon name="info" size={18} />
+        <span>{t('seller.cod.readOnly')}</span>
+      </p>
+
       <ul className="seller-stats seller-stats--3">
         <li className="seller-stat">
           <span className="seller-stat__value">{formatPrice(sum(['AWAITING_COLLECTION', 'COLLECTION_FAILED']), language)}</span>
@@ -120,7 +96,6 @@ function CodTable({ shopId, onNotify }) {
               <thead>
                 <tr>
                   <th>{t('seller.orders.columns.code')}</th>
-                  <th>{t('seller.orders.columns.status')}</th>
                   <th className="num">{t('seller.cod.expected')}</th>
                   <th className="num">{t('seller.cod.collected')}</th>
                   <th>{t('seller.cod.orderStatus')}</th>
@@ -130,50 +105,31 @@ function CodTable({ shopId, onNotify }) {
                 </tr>
               </thead>
               <tbody>
-                {shown.map((item) => {
-                  const delivered = item.shopOrderStatus === 'COMPLETED';
-                  return (
-                    <tr key={item.id}>
-                      <td>
-                        <Link to={`/seller/orders/${item.shopOrderId}`} className="account-link">
-                          {item.shopOrderNumber}
-                        </Link>
-                        <span className="cell-sub">{item.orderNumber}</span>
-                      </td>
-                      <td>{item.shopOrderStatus ? t(`shopOrderStatus.${item.shopOrderStatus}`) : '—'}</td>
-                      <td className="num">{formatPrice(item.expectedAmountMinor, language)}</td>
-                      <td className="num">{item.collectedAmountMinor != null ? formatPrice(item.collectedAmountMinor, language) : '—'}</td>
-                      <td>{item.shopOrderStatus ? t(`shopOrderStatus.${item.shopOrderStatus}`) : '—'}</td>
-                      <td>
-                        <StatusBadge tone={statusTone(item.status)}>{t(`seller.codStatus.${item.status}`)}</StatusBadge>
-                      </td>
-                      <td>{formatDateTime(item.updatedAt, language)}</td>
-                      <td className="actions">
-                        {['AWAITING_COLLECTION', 'COLLECTION_FAILED'].includes(item.status) && (
-                          <button type="button" className="text-btn" disabled={!delivered} title={!delivered ? t('seller.cod.errors.notDelivered') : undefined} onClick={() => open('collect', item)}>
-                            {t('seller.cod.actions.collect')}
-                          </button>
-                        )}
-                        {item.status === 'AWAITING_COLLECTION' && (
-                          <button type="button" className="text-btn text-btn--danger" onClick={() => open('fail', item)}>
-                            {t('seller.cod.actions.fail')}
-                          </button>
-                        )}
-                        {item.status === 'COLLECTED' && (
-                          <button type="button" className="text-btn" onClick={() => open('reconcile', item)}>
-                            {t('seller.cod.actions.reconcile')}
-                          </button>
-                        )}
-                        <button type="button" className="text-btn" onClick={() => open('detail', item)}>
-                          {t('seller.cod.actions.history')}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {shown.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <Link to={`/seller/orders/${item.shopOrderId}`} className="account-link">
+                        {item.shopOrderNumber}
+                      </Link>
+                      <span className="cell-sub">{item.orderNumber}</span>
+                    </td>
+                    <td className="num">{formatPrice(item.expectedAmountMinor, language)}</td>
+                    <td className="num">{item.collectedAmountMinor != null ? formatPrice(item.collectedAmountMinor, language) : '—'}</td>
+                    <td>{item.shopOrderStatus ? t(`shopOrderStatus.${item.shopOrderStatus}`) : '—'}</td>
+                    <td>
+                      <StatusBadge tone={statusTone(item.status)}>{t(`seller.codStatus.${item.status}`)}</StatusBadge>
+                    </td>
+                    <td>{formatDateTime(item.updatedAt, language)}</td>
+                    <td className="actions">
+                      <button type="button" className="text-btn" onClick={() => open(item)}>
+                        {t('seller.cod.actions.history')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
                 {shown.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="seller-table__empty">
+                    <td colSpan={7} className="seller-table__empty">
                       {t('seller.cod.empty')}
                     </td>
                   </tr>
@@ -184,100 +140,124 @@ function CodTable({ shopId, onNotify }) {
         )}
       </section>
 
+      {status === 'success' && (
+        <section className="account-card seller-card">
+          <h2 className="account-card__title seller-section-title">
+            <Icon name="card" size={18} />
+            {t('seller.cod.releases.title')}
+          </h2>
+          <p className="account-muted">{t('seller.cod.releases.text')}</p>
+          <div className="seller-table-wrap">
+            <table className="seller-table">
+              <thead>
+                <tr>
+                  <th>{t('seller.cod.releases.columns.order')}</th>
+                  <th className="num">{t('seller.cod.releases.columns.collected')}</th>
+                  <th className="num">{t('seller.cod.releases.columns.refunded')}</th>
+                  <th className="num">{t('seller.cod.releases.columns.net')}</th>
+                  <th>{t('seller.cod.releases.columns.reason')}</th>
+                  <th>{t('seller.cod.releases.columns.ledger')}</th>
+                  <th>{t('seller.cod.releases.columns.at')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {releases.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <Link to={`/seller/orders/${r.shopOrderId}`} className="account-link">
+                        {r.shopOrderNumber}
+                      </Link>
+                      <span className="cell-sub">{r.providerMode}</span>
+                    </td>
+                    <td className="num">{formatPrice(r.collectedMinor, language)}</td>
+                    <td className="num">{r.refundedMinor > 0 ? `−${formatPrice(r.refundedMinor, language)}` : '—'}</td>
+                    <td className="num">
+                      <strong>{formatPrice(r.netMinor, language)}</strong>
+                    </td>
+                    <td>{t(`seller.cod.releases.reasons.${r.releaseReason}`)}</td>
+                    <td>
+                      <StatusBadge tone={r.ledgerMode === 'LEDGER' ? 'success' : 'muted'}>{t(`seller.cod.releases.ledger.${r.ledgerMode}`)}</StatusBadge>
+                    </td>
+                    <td>{formatDateTime(r.releasedAt, language)}</td>
+                  </tr>
+                ))}
+                {releases.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="seller-table__empty">
+                      {t('seller.cod.releases.empty')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <Dialog
         open={dialog !== null}
         onClose={() => setDialog(null)}
         size="sm"
-        title={dialog ? t(`seller.cod.dialogs.${dialog.type}`) : ''}
+        title={t('seller.cod.dialogs.detail')}
         description={dialog ? `${dialog.item.shopOrderNumber} · ${formatPrice(dialog.item.expectedAmountMinor, language)}` : undefined}
         footer={
-          dialog?.type === 'detail' ? (
-            <Button variant="ghost" onClick={() => setDialog(null)}>
-              {t('common.close')}
-            </Button>
-          ) : (
-            <>
-              <Button variant="ghost" onClick={() => setDialog(null)}>
-                {t('common.cancel')}
-              </Button>
-              <Button className={dialog?.type === 'fail' ? 'btn--danger' : ''} onClick={submit} disabled={busy || !valid}>
-                {busy ? t('common.saving') : t(`seller.cod.actions.${dialog?.type}`)}
-              </Button>
-            </>
-          )
+          <Button variant="ghost" onClick={() => setDialog(null)}>
+            {t('common.close')}
+          </Button>
         }
       >
-        <div className="seller-form">
-          {dialog?.type === 'collect' && (
-            <>
-              <Input label={t('seller.cod.amount')} inputMode="numeric" value={form.amount} hint={t('seller.cod.amountHint')} onChange={(e) => setForm({ ...form, amount: e.target.value.replace(/\D/g, '') })} />
-              <Input label={t('seller.cod.reference')} value={form.reference} maxLength={160} placeholder="GHN-COD-..." onChange={(e) => setForm({ ...form, reference: e.target.value })} />
-              <Input label={t('seller.inventory.note')} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-            </>
-          )}
-          {dialog?.type === 'fail' && (
-            <Textarea label={t('seller.cod.failReason')} value={form.reason} rows={3} placeholder={t('seller.cod.failPlaceholder')} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
-          )}
-          {dialog?.type === 'reconcile' && (
-            <>
-              <Input label={t('seller.cod.reconcileRef')} value={form.reference} maxLength={160} placeholder="DS-2026-W46" onChange={(e) => setForm({ ...form, reference: e.target.value })} />
-              <Input label={t('seller.inventory.note')} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-            </>
-          )}
-          {dialog?.type === 'detail' &&
-            (!detail ? (
-              <div className="account-skeleton" />
-            ) : (
-              <>
-                <dl className="order-sum">
-                  {detail.collectionReference && (
-                    <div>
-                      <dt>{t('seller.cod.reference')}</dt>
-                      <dd>{detail.collectionReference}</dd>
-                    </div>
-                  )}
-                  {detail.reconciliationReference && (
-                    <div>
-                      <dt>{t('seller.cod.reconcileRef')}</dt>
-                      <dd>{detail.reconciliationReference}</dd>
-                    </div>
-                  )}
-                  {detail.failureReason && (
-                    <div>
-                      <dt>{t('seller.cod.failReason')}</dt>
-                      <dd>{detail.failureReason}</dd>
-                    </div>
-                  )}
-                </dl>
-                <ol className="timeline">
-                  {[...detail.events].reverse().map((event) => (
-                    <li key={event.id} className="timeline__item">
-                      <p className="timeline__title">{t(`seller.codStatus.${event.toStatus}`)}</p>
-                      {event.note && <p className="account-muted">{event.note}</p>}
-                      <time className="timeline__time">{formatDateTime(event.occurredAt, language)}</time>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ))}
-        </div>
+        {!detail ? (
+          <div className="account-skeleton" />
+        ) : (
+          <>
+            <dl className="order-sum">
+              {detail.collectionReference && (
+                <div>
+                  <dt>{t('seller.cod.reference')}</dt>
+                  <dd>{detail.collectionReference}</dd>
+                </div>
+              )}
+              {detail.reconciliationReference && (
+                <div>
+                  <dt>{t('seller.cod.reconcileRef')}</dt>
+                  <dd>{detail.reconciliationReference}</dd>
+                </div>
+              )}
+              {detail.failureReason && (
+                <div>
+                  <dt>{t('seller.cod.failReason')}</dt>
+                  <dd>{detail.failureReason}</dd>
+                </div>
+              )}
+            </dl>
+            <ol className="timeline">
+              {[...detail.events].reverse().map((event) => (
+                <li key={event.id} className="timeline__item">
+                  <p className="timeline__title">{t(`seller.codStatus.${event.toStatus}`)}</p>
+                  {(event.reference || event.reason) && <p className="account-muted">{event.reference ?? event.reason}</p>}
+                  <time className="timeline__time">{formatDateTime(event.occurredAt, language)}</time>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
       </Dialog>
     </>
   );
 }
 
 /**
- * /seller/cod — Thu hộ COD & đối soát (GET /shops/{shopId}/cod-payments).
- * 3 ô tổng tiền (chờ thu / đã thu chưa đối soát / đã đối soát) • tab trạng thái • bảng từng đơn với nút:
- *   Xác nhận đã thu (đơn đã giao, đúng số tiền) • Thu thất bại • Đối soát • Lịch sử.
+ * /seller/cod — Thu hộ COD (CHỈ XEM): GET /shops/{shopId}/cod-payments và /settlement-releases.
+ * 3 ô tổng tiền • tab trạng thái • bảng từng đơn + lịch sử • bảng giải ngân do hệ thống thực hiện.
+ * Ghi nhận đã thu: hãng/vận hành nền tảng; đối soát: bộ phận tài chính; giải ngân: hệ thống, một lần/đơn.
  */
-function CodScreen({ onNotify }) {
+function CodScreen() {
   const { t } = useLanguage();
   const { shopId } = useSeller();
   return (
     <SellerPage title={t('seller.cod.title')} subtitle={t('seller.cod.subtitle')}>
       <RequireShop>
-        <CodTable key={shopId} shopId={shopId} onNotify={onNotify} />
+        <CodTable key={shopId} shopId={shopId} />
       </RequireShop>
     </SellerPage>
   );

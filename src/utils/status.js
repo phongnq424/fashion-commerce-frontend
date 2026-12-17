@@ -60,6 +60,11 @@ const TONES = {
   IN_TRANSIT: 'info',
   OUT_FOR_DELIVERY: 'info',
   DELIVERY_FAILED: 'danger',
+  EXCEPTION: 'danger',
+  UNCERTAIN: 'warning',
+  // Báo cáo sai lệch vận chuyển
+  OPEN: 'warning',
+  RESOLVED: 'success',
 };
 
 export const statusTone = (status) => TONES[status] ?? 'muted';

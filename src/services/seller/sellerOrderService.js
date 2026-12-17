@@ -8,8 +8,18 @@ import { enc, fetchAllSlices, MAX_PAGE } from './constants';
 //   POST .../{id}/confirm        { sellerNote? }            PENDING_CONFIRMATION -> PROCESSING
 //   POST .../{id}/ready-to-ship                             PROCESSING -> READY_TO_SHIP
 //   POST .../{id}/cancel         { reason }                 hoàn kho
-//   POST .../{id}/dispatch       { carrierCode, serviceCode?, trackingNumber?, estimatedDeliveryAt? }  READY_TO_SHIP -> SHIPPED
-//   POST .../{id}/shipment-status { status, location?, description?, occurredAt? }  DELIVERED -> đơn DELIVERED/COMPLETED
+//
+// VẬN CHUYỂN (shop chỉ tạo yêu cầu, xem trạng thái và báo sai lệch — không tự xác nhận giao/COD):
+//   GET  /shipping/modes                                    -> [{ mode, available, sandbox, description }]
+//   POST .../{id}/shipping-quote    ParcelRequest           -> { mode, feeMinor, estimatedDeliveryAt, sandbox }
+//   POST .../{id}/shipping-request  ParcelRequest           -> ShopOrderDetailResponse (idempotent; 503 = thử lại an toàn)
+//   GET  .../{id}/shipping-state                            -> ShipmentStateResponse
+//   POST .../{id}/shipping-dispute  { reason }              -> DisputeResponse
+//   GET  /shops/{shopId}/shipping-disputes?limit=&offset=   -> DisputeResponse[]
+// ParcelRequest = { mode: MOCK|MANUAL|GHN_STAGING, carrierCode, weightGram, lengthCm, widthCm, heightCm,
+//                   ghnToWardIdV2? | (ghnToDistrictId? + ghnToWardCode?), trackingNumber? (bắt buộc với MANUAL) }
+// Đơn chuyển SHIPPED khi hãng báo đã lấy hàng, DELIVERED khi hãng báo giao xong, COMPLETED khi người mua xác nhận
+// hoặc hết hạn khiếu nại — tất cả do hệ thống, không phải shop.
 // ShopOrderSummaryResponse chỉ có: id, orderId, orderNumber, shopOrderNumber, status, paymentMethod,
 // currency, totalMinor, itemCount, placedAt, updatedAt (không có người nhận / ảnh -> xem ở trang chi tiết).
 // =====================================================================
@@ -26,14 +36,7 @@ export const SHOP_ORDER_STATUSES = [
   'RETURNED',
 ];
 export const CANCELLABLE = ['PENDING_CONFIRMATION', 'PROCESSING', 'READY_TO_SHIP'];
-// Trạng thái vận đơn được phép chuyển tiếp (giống ShopOrderService của Backend)
-export const SHIPMENT_TRANSITIONS = {
-  PICKED_UP: ['IN_TRANSIT', 'DELIVERY_FAILED'],
-  IN_TRANSIT: ['OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED'],
-  OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED'],
-  DELIVERY_FAILED: ['IN_TRANSIT', 'RETURNING'],
-  RETURNING: ['RETURNED'],
-};
+export const SHIPPING_MODES = ['MOCK', 'GHN_STAGING', 'MANUAL'];
 
 const list = (shopId) => `/shops/${enc(shopId)}/orders`;
 const path = (shopId, shopOrderId) => `/shops/${enc(shopId)}/orders/${enc(shopOrderId)}`;
@@ -65,19 +68,46 @@ export function cancelShopOrder(shopId, shopOrderId, reason) {
   return apiClient.post(`${path(shopId, shopOrderId)}/cancel`, { reason: reason.trim() });
 }
 
-export function dispatchShopOrder(shopId, shopOrderId, { carrierCode, serviceCode, trackingNumber, estimatedDeliveryAt }) {
-  return apiClient.post(`${path(shopId, shopOrderId)}/dispatch`, {
-    carrierCode,
-    serviceCode: serviceCode || null,
-    trackingNumber: trackingNumber?.trim() || null,
-    estimatedDeliveryAt: estimatedDeliveryAt ? new Date(estimatedDeliveryAt).toISOString() : null,
-  });
+const optionalInt = (value) => (value === '' || value == null ? null : Number(value));
+
+/** Chuẩn hoá form gói hàng thành ParcelRequest của Backend. */
+export function toParcelRequest(form) {
+  const ghn = form.mode === 'GHN_STAGING';
+  return {
+    mode: form.mode,
+    carrierCode: form.carrierCode,
+    weightGram: Number(form.weightGram),
+    lengthCm: Number(form.lengthCm),
+    widthCm: Number(form.widthCm),
+    heightCm: Number(form.heightCm),
+    ghnToWardIdV2: ghn ? optionalInt(form.ghnToWardIdV2) : null,
+    ghnToDistrictId: ghn ? optionalInt(form.ghnToDistrictId) : null,
+    ghnToWardCode: ghn ? form.ghnToWardCode?.trim() || null : null,
+    trackingNumber: form.mode === 'MANUAL' ? form.trackingNumber?.trim() || null : null,
+  };
 }
 
-export function updateShipmentStatus(shopId, shopOrderId, { status, location, description }) {
-  return apiClient.post(`${path(shopId, shopOrderId)}/shipment-status`, {
-    status,
-    location: location?.trim() || null,
-    description: description?.trim() || null,
-  });
+export function getShippingModes() {
+  return apiClient.get('/shipping/modes');
+}
+
+export function quoteShipping(shopId, shopOrderId, form) {
+  return apiClient.post(`${path(shopId, shopOrderId)}/shipping-quote`, toParcelRequest(form));
+}
+
+export function requestShipping(shopId, shopOrderId, form) {
+  return apiClient.post(`${path(shopId, shopOrderId)}/shipping-request`, toParcelRequest(form));
+}
+
+export function getShippingState(shopId, shopOrderId) {
+  return apiClient.get(`${path(shopId, shopOrderId)}/shipping-state`);
+}
+
+export function reportShippingDispute(shopId, shopOrderId, reason) {
+  return apiClient.post(`${path(shopId, shopOrderId)}/shipping-dispute`, { reason: reason.trim() });
+}
+
+export function getShopDisputes(shopId, { limit = MAX_PAGE, offset = 0 } = {}) {
+  const query = new URLSearchParams({ limit: String(Math.min(limit, MAX_PAGE)), offset: String(offset) });
+  return apiClient.get(`/shops/${enc(shopId)}/shipping-disputes?${query}`);
 }

@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Icon from '@shared/components/common/Icon';
 import Logo from '@shared/components/layout/Logo';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useLanguage } from '@shared/hooks/useLanguage';
-import { getOnboardingQueue, getModerationCases, getPayouts, isPlatformStaff } from '../../services/platformService';
+import { getCodCollections, getModerationCases, getOnboardingQueue, getPayouts, getShippingDisputes, isPlatformStaff } from '../../services/platformService';
 import '@shared/screens/account/AccountScreens.css';
 import '../AdminScreens.css';
 
@@ -26,7 +26,15 @@ const NAV_GROUPS = [
     id: 'operations',
     items: [
       { id: 'orders', to: '/orders', icon: 'receipt' },
+      { id: 'shipping', to: '/shipping', icon: 'truck', badge: 'disputes' },
       { id: 'reviews', to: '/reviews', icon: 'star' },
+    ],
+  },
+  {
+    id: 'finance',
+    items: [
+      { id: 'cod', to: '/cod', icon: 'wallet', badge: 'cod' },
+      { id: 'settlements', to: '/settlements', icon: 'card' },
       { id: 'payouts', to: '/payouts', icon: 'card', badge: 'payouts' },
     ],
   },
@@ -46,6 +54,7 @@ function AdminShell() {
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [badges, setBadges] = useState({});
+  const badgeRequest = useRef(null);
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
@@ -53,15 +62,21 @@ function AdminShell() {
   useEffect(() => {
     let active = true;
     const count = (promise) => promise.then((page) => page.items.length + (page.hasMore ? '+' : '')).catch(() => 0);
-    Promise.all([
+    const now = Date.now();
+    if (!badgeRequest.current || badgeRequest.current.userId !== user.id || badgeRequest.current.expiresAt <= now) {
+      badgeRequest.current = { userId: user.id, expiresAt: now + 60_000, promise: Promise.all([
       count(getOnboardingQueue({ status: 'PENDING_REVIEW', limit: 50 })),
       count(getModerationCases({ status: 'OPEN', limit: 50 })),
       count(getPayouts({ status: 'REQUESTED', limit: 50 })),
-    ]).then(([onboardings, cases, payouts]) => active && setBadges({ onboardings, cases, payouts }));
+      count(getShippingDisputes({ status: 'OPEN', limit: 50 })),
+      count(getCodCollections({ status: 'COLLECTED', limit: 50 })),
+      ]) };
+    }
+    badgeRequest.current.promise.then(([onboardings, cases, payouts, disputes, cod]) => active && setBadges({ onboardings, cases, payouts, disputes, cod }));
     return () => {
       active = false;
     };
-  }, [pathname]);
+  }, [pathname, user.id]);
 
   return (
     <div className="admin">
