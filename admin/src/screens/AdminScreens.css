@@ -2354,3 +2354,401 @@ a.admin-stat:hover {
   justify-content: space-between;
   gap: var(--space-2);
 }
+
+/* =====================================================================
+   DUYỆT HỒ SƠ BÁN HÀNG (/admin/seller-reviews/:id)
+   [Thẻ tóm tắt shop]
+   [Định danh (ảnh CCCD) + Thuế  |  Địa chỉ lấy hàng + Chính sách]
+   ===================================================================== */
+.review-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-5);
+  margin-bottom: var(--space-4);
+}
+
+.review-hero__logo {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: var(--fw-bold);
+}
+
+.review-hero__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.review-hero__main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.review-hero__name {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+}
+
+.review-hero__slug {
+  color: var(--color-heading-accent);
+  font-size: var(--fs-sm);
+}
+
+.review-hero__desc {
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+}
+
+.review-hero__meta {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 0 0 var(--space-5);
+  border-left: 1px solid var(--color-border);
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.review-hero__meta li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.review-hero__meta svg {
+  flex-shrink: 0;
+  color: var(--color-heading-accent);
+}
+
+.review-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.review-layout__main,
+.review-layout__side {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.review-card {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.review-card .account-card__title {
+  margin: 0;
+}
+
+.review-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* Nhãn nhỏ ở trên, giá trị ở dưới; 2 cột, tự xuống 1 cột khi hẹp */
+.review-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-4) var(--space-5);
+  margin: 0;
+}
+
+.review-fields__item {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.review-fields__item--wide {
+  grid-column: 1 / -1;
+}
+
+.review-fields dt {
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide, 0.04em);
+}
+
+.review-fields dd {
+  margin: 0;
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.review-fields__empty {
+  color: var(--color-text-muted);
+  font-weight: var(--fw-regular);
+}
+
+.review-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.review-match {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.review-match--ok {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.review-match--bad {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.review-mono {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+.review-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-heading-accent);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.review-subtitle {
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide, 0.04em);
+}
+
+.review-address {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.review-address__who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.review-policies {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.review-policies li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.review-policies svg {
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.review-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-soft);
+  color: var(--color-text);
+  font-size: var(--fs-sm);
+}
+
+.review-hint svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-heading-accent);
+}
+
+/* Ảnh giấy tờ: CCCD tỉ lệ thẻ (85.6 × 54mm), ảnh chân dung dọc */
+.doc-gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: end;
+}
+
+.doc-gallery--single {
+  grid-template-columns: minmax(0, 320px);
+}
+
+.doc-tile {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.doc-tile figcaption {
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  text-align: center;
+}
+
+.doc-tile__frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  aspect-ratio: 1.586;
+}
+
+.doc-tile--portrait .doc-tile__frame {
+  aspect-ratio: 3 / 4;
+}
+
+.doc-tile__btn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: zoom-in;
+}
+
+.doc-tile__btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--transition);
+}
+
+.doc-tile__btn:hover img {
+  transform: scale(1.03);
+}
+
+.doc-tile__btn:focus-visible {
+  outline: 3px solid var(--color-brand);
+  outline-offset: -3px;
+}
+
+.doc-tile__zoom {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-scrim);
+  color: var(--color-on-overlay);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.doc-tile__btn:hover .doc-tile__zoom,
+.doc-tile__btn:focus-visible .doc-tile__zoom {
+  opacity: 1;
+}
+
+.doc-tile__empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.doc-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+  border-radius: var(--radius-sm);
+  object-fit: contain;
+}
+
+@media (max-width: 1100px) {
+  .review-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .review-hero {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .review-hero__meta {
+    grid-column: 1 / -1;
+    padding: var(--space-3) 0 0;
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+@media (max-width: 640px) {
+  .doc-gallery {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .doc-tile--portrait {
+    grid-column: 1 / -1;
+    max-width: 220px;
+    justify-self: center;
+    width: 100%;
+  }
+}

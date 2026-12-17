@@ -1,52 +1,85 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Button from '@shared/components/common/Button';
+import Dialog from '@shared/components/common/Dialog';
 import Icon from '@shared/components/common/Icon';
 import StatusBadge from '@shared/components/common/StatusBadge';
 import { useLanguage } from '@shared/hooks/useLanguage';
-import { decideOnboarding, getOnboarding, getOnboardingDocumentUrl } from '../../services/platformService';
+import { decideOnboarding, getOnboarding } from '../../services/platformService';
 import { formatDateTime, statusTone } from '@shared/utils/status';
 import AdminPage from '../components/AdminPage';
 import { ListState, ReasonDialog, useErrorText } from '../components/AdminParts';
 
-const isUrl = (value) => typeof value === 'string' && /^https?:\/\//i.test(value);
-function DocLink({ value, onboardingId, kind }) {
-  const [error, setError] = useState('');
-  if (!value) return '—';
-  if (isUrl(value)) return <a href={value} target="_blank" rel="noreferrer" className="account-link">Xem tài liệu</a>;
-  const open = async () => {
-    const tab = window.open('', '_blank');
-    setError('');
-    try {
-      const result = await getOnboardingDocumentUrl(onboardingId, kind);
-      if (tab) {
-        tab.opener = null;
-        tab.location = result.url;
-      } else {
-        setError('Trình duyệt đã chặn cửa sổ mới.');
-      }
-    } catch (cause) {
-      tab?.close();
-      setError(cause?.message || 'Không thể mở tài liệu.');
-    }
-  };
-  return <><button type="button" className="account-link" onClick={open}>Xem tài liệu</button>{error && <span role="alert">{error}</span>}</>;
-}
+// Giấy tờ trong hồ sơ là "key" lưu trữ. Contract cho phép key là URL (http/https) — hoặc link tương đối
+// "/api/v1/__mock/uploads/..." khi chạy BE giả — nên hiện thẳng thành ảnh.
+const isLink = (value) => typeof value === 'string' && (/^https?:\/\//i.test(value) || value.startsWith('/'));
+const isPdf = (value) => /\.pdf($|[?#])/i.test(value ?? '');
+const normalize = (text) => (text ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 
-function Rows({ rows }) {
+/** Lưới nhãn / giá trị: nhãn nhỏ màu nhạt ở trên, giá trị đậm ở dưới. rows: [{ label, value, wide }] */
+function Fields({ rows }) {
   return (
-    <dl className="checkout-review">
-      {rows.map(([label, value]) => (
-        <div key={label} className="checkout-review__row">
+    <dl className="review-fields">
+      {rows.map(({ label, value, wide }) => (
+        <div key={label} className={`review-fields__item ${wide ? 'review-fields__item--wide' : ''}`}>
           <dt>{label}</dt>
-          <dd>{value ?? '—'}</dd>
+          <dd>{value === null || value === undefined || value === '' ? <span className="review-fields__empty">—</span> : value}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-/** /admin/seller-reviews/:id — Xem toàn bộ hồ sơ và Duyệt / Từ chối (POST /admin/seller-onboardings/{id}/decision). */
+/**
+ * Ô ảnh giấy tờ (CCCD mặt trước / sau, ảnh chân dung, giấy đăng ký...).
+ * Bấm vào ảnh -> mở ảnh lớn. Không có ảnh / ảnh lỗi / file PDF -> ô thông báo + link mở file.
+ */
+function DocTile({ label, value, shape = 'card', onOpen }) {
+  const { t } = useLanguage();
+  const [failed, setFailed] = useState(false);
+  const link = isLink(value) ? value : null;
+
+  let body;
+  if (!value) {
+    body = (
+      <span className="doc-tile__empty">
+        <Icon name="image" size={26} />
+        {t('market.admin.sellerReviews.noImage')}
+      </span>
+    );
+  } else if (link && !failed && !isPdf(link)) {
+    body = (
+      <button type="button" className="doc-tile__btn" onClick={() => onOpen({ label, src: link })} aria-label={`${label} — ${t('market.admin.sellerReviews.viewFull')}`}>
+        <img src={link} alt={label} loading="lazy" onError={() => setFailed(true)} />
+        <span className="doc-tile__zoom" aria-hidden="true">
+          <Icon name="search" size={16} />
+          {t('market.admin.sellerReviews.viewFull')}
+        </span>
+      </button>
+    );
+  } else {
+    body = (
+      <span className="doc-tile__empty">
+        <Icon name="doc" size={26} />
+        {failed ? t('market.admin.sellerReviews.imageError') : link ? 'PDF' : value}
+        {link && (
+          <a href={link} target="_blank" rel="noreferrer" className="account-link">
+            {t('market.admin.sellerReviews.openOriginal')}
+          </a>
+        )}
+      </span>
+    );
+  }
+
+  return (
+    <figure className={`doc-tile doc-tile--${shape}`}>
+      <div className="doc-tile__frame">{body}</div>
+      <figcaption>{label}</figcaption>
+    </figure>
+  );
+}
+
+/** /seller-reviews/:id (app quản trị) — Xem toàn bộ hồ sơ và Duyệt / Từ chối (POST /admin/seller-onboardings/{id}/decision). */
 function SellerReviewDetailScreen({ onNotify }) {
   const { t, language } = useLanguage();
   const { onboardingId } = useParams();
@@ -55,6 +88,7 @@ function SellerReviewDetailScreen({ onNotify }) {
   const [row, setRow] = useState(null);
   const [status, setStatus] = useState('loading');
   const [deciding, setDeciding] = useState(null); // 'APPROVED' | 'REJECTED'
+  const [preview, setPreview] = useState(null); // { label, src } ảnh đang phóng to
 
   const load = useCallback(async () => {
     setStatus('loading');
@@ -75,7 +109,7 @@ function SellerReviewDetailScreen({ onNotify }) {
       await decideOnboarding(onboardingId, { decision: deciding, note: reason });
       onNotify?.('success', t(deciding === 'APPROVED' ? 'market.admin.sellerReviews.approved' : 'market.admin.sellerReviews.rejected'));
       setDeciding(null);
-      navigate('/admin/seller-reviews');
+      navigate('/seller-reviews');
     } catch (error) {
       onNotify?.('error', errorText(error));
     }
@@ -88,6 +122,15 @@ function SellerReviewDetailScreen({ onNotify }) {
   const tax = row.taxProfile;
   const identity = row.identityVerification;
   const address = tax?.registeredAddress ?? {};
+  const pickups = row.pickupAddresses ?? [];
+  const carriers = (row.shippingProviders ?? []).filter((provider) => provider.enabled);
+  const policies = row.acceptedPolicyVersions ?? [];
+  const taxName = tax?.legalName ?? tax?.legalRepresentativeName;
+  // Họ tên trên CCCD so với họ tên khai ở hồ sơ thuế -> gợi ý cho người duyệt
+  const nameMatches = identity?.legalName && taxName ? normalize(identity.legalName) === normalize(taxName) : null;
+  const partStatus = (value) =>
+    value ? <StatusBadge tone={statusTone(value)}>{t(`market.admin.sellerReviews.partStatus.${value}`, { defaultValue: value })}</StatusBadge> : null;
+  const businessType = tax?.businessType ? t(`seller.businessTypes.${tax.businessType}.title`, { defaultValue: tax.businessType }) : null;
 
   return (
     <AdminPage
@@ -104,60 +147,116 @@ function SellerReviewDetailScreen({ onNotify }) {
       }
     >
       {row.reviewNote && <p className="admin-note admin-note--warning"><Icon name="info" size={18} /><span>{row.reviewNote}</span></p>}
-      <div className="admin-grid-2">
-        <section className="account-card">
-          <h2 className="account-card__title admin-section-title"><Icon name="store" size={18} />{t('market.admin.sellerReviews.shopInfo')}</h2>
-          <Rows rows={[
-            [t('seller.fields.shopName'), shop.name],
-            ['Slug', shop.slug],
-            [t('seller.fields.email'), shop.email],
-            [t('seller.fields.phone'), shop.phone],
-            [t('seller.fields.description'), shop.description],
-            [t('market.admin.sellerReviews.submittedAt'), formatDateTime(row.submittedAt, language)],
-          ]} />
-        </section>
-        <section className="account-card">
-          <h2 className="account-card__title admin-section-title"><Icon name="mapPin" size={18} />{t('market.admin.sellerReviews.pickup')}</h2>
-          {(row.pickupAddresses ?? []).map((a) => (
-            <p key={a.id}>
-              <strong>{a.contactName}</strong> · {a.contactPhone}
-              <br />
-              <span className="account-muted">{[a.addressDetail, a.wardName, a.provinceName].filter(Boolean).join(', ')}</span>
-            </p>
-          ))}
-          <p className="account-muted">
-            {t('market.admin.sellerReviews.carriers')}: {(row.shippingProviders ?? []).filter((p) => p.enabled).map((p) => p.name).join(', ') || '—'}
-          </p>
-        </section>
-        <section className="account-card">
-          <h2 className="account-card__title admin-section-title"><Icon name="doc" size={18} />{t('market.admin.sellerReviews.tax')}</h2>
-          {tax ? (
-            <Rows rows={[
-              [t('market.admin.sellerReviews.businessType'), t(`seller.businessTypes.${tax.businessType}`, { defaultValue: tax.businessType })],
-              [t('seller.fields.legalName'), tax.legalName ?? tax.legalRepresentativeName],
-              [t('seller.fields.businessName'), tax.businessName],
-              [t('seller.fields.taxCode'), tax.taxCode],
-              [t('seller.fields.registrationNumber'), tax.businessRegistrationNumber],
-              [t('seller.fields.invoiceEmail'), tax.invoiceEmail],
-              [t('seller.fields.registeredAddress'), [address.addressDetail, address.wardName, address.provinceName].filter(Boolean).join(', ')],
-              [t('market.admin.sellerReviews.document'), <DocLink key="doc" value={tax.registrationDocumentKey} onboardingId={onboardingId} kind="registration" />],
-            ]} />
-          ) : <p className="account-muted">—</p>}
-        </section>
-        <section className="account-card">
-          <h2 className="account-card__title admin-section-title"><Icon name="user" size={18} />{t('market.admin.sellerReviews.identity')}</h2>
-          {identity ? (
-            <Rows rows={[
-              [t('seller.fields.legalName'), identity.legalName],
-              [t('market.admin.sellerReviews.last4'), identity.documentNumberLast4],
-              [t('market.admin.sellerReviews.front'), <DocLink key="f" value={identity.frontDocumentKey} onboardingId={onboardingId} kind="front" />],
-              [t('market.admin.sellerReviews.back'), <DocLink key="b" value={identity.backDocumentKey} onboardingId={onboardingId} kind="back" />],
-              [t('market.admin.sellerReviews.selfie'), <DocLink key="s" value={identity.selfieDocumentKey} onboardingId={onboardingId} kind="selfie" />],
-            ]} />
-          ) : <p className="account-muted">—</p>}
-          <p className="account-muted">{t('market.admin.sellerReviews.policies')}: {(row.acceptedPolicyVersions ?? []).join(', ') || '—'}</p>
-        </section>
+
+      {/* Tóm tắt shop */}
+      <section className="account-card review-hero">
+        <span className="review-hero__logo" aria-hidden="true">
+          {shop.avatarUrl ? <img src={shop.avatarUrl} alt="" /> : (shop.name ?? '?').trim().charAt(0).toUpperCase()}
+        </span>
+        <div className="review-hero__main">
+          <p className="review-hero__name">{shop.name}</p>
+          {shop.slug && <p className="review-hero__slug">trendylab.vn/shop/{shop.slug}</p>}
+          {shop.description && <p className="review-hero__desc">{shop.description}</p>}
+        </div>
+        <ul className="review-hero__meta">
+          <li><Icon name="mail" size={16} /><span>{shop.email ?? '—'}</span></li>
+          <li><Icon name="phone" size={16} /><span>{shop.phone ?? '—'}</span></li>
+          <li><Icon name="clock" size={16} /><span>{t('market.admin.sellerReviews.submittedAt')}: {formatDateTime(row.submittedAt, language)}</span></li>
+        </ul>
+      </section>
+
+      <div className="review-layout">
+        <div className="review-layout__main">
+          {/* Định danh: ảnh CCCD hiện trực tiếp */}
+          <section className="account-card review-card">
+            <header className="review-card__head">
+              <h2 className="account-card__title admin-section-title"><Icon name="user" size={18} />{t('market.admin.sellerReviews.identity')}</h2>
+              {partStatus(identity?.status)}
+            </header>
+            {identity ? (
+              <>
+                <Fields rows={[
+                  {
+                    label: t('market.admin.sellerReviews.idName'),
+                    value: identity.legalName && (
+                      <span className="review-name">
+                        {identity.legalName}
+                        {nameMatches === true && <span className="review-match review-match--ok"><Icon name="check" size={14} />{t('market.admin.sellerReviews.nameMatch')}</span>}
+                        {nameMatches === false && <span className="review-match review-match--bad"><Icon name="alert" size={14} />{t('market.admin.sellerReviews.nameMismatch')}</span>}
+                      </span>
+                    ),
+                  },
+                  { label: t('market.admin.sellerReviews.last4'), value: identity.documentNumberLast4 && <span className="review-mono">•••• •••• {identity.documentNumberLast4}</span> },
+                ]} />
+                <div className="doc-gallery">
+                  <DocTile label={t('market.admin.sellerReviews.front')} value={identity.frontDocumentKey} onOpen={setPreview} />
+                  <DocTile label={t('market.admin.sellerReviews.back')} value={identity.backDocumentKey} onOpen={setPreview} />
+                  <DocTile label={t('market.admin.sellerReviews.selfie')} value={identity.selfieDocumentKey} shape="portrait" onOpen={setPreview} />
+                </div>
+                <p className="review-hint"><Icon name="shield" size={16} />{t('market.admin.sellerReviews.checkHint')}</p>
+              </>
+            ) : <p className="account-muted">—</p>}
+          </section>
+
+          {/* Thuế */}
+          <section className="account-card review-card">
+            <header className="review-card__head">
+              <h2 className="account-card__title admin-section-title"><Icon name="doc" size={18} />{t('market.admin.sellerReviews.tax')}</h2>
+              {partStatus(tax?.status)}
+            </header>
+            {tax ? (
+              <>
+                <Fields rows={[
+                  { label: t('market.admin.sellerReviews.businessType'), value: businessType && <span className="review-chip">{businessType}</span> },
+                  { label: t('seller.fields.taxCode'), value: tax.taxCode && <span className="review-mono">{tax.taxCode}</span> },
+                  { label: t('seller.fields.legalName'), value: taxName },
+                  { label: t('seller.fields.businessName'), value: tax.businessName },
+                  { label: t('seller.fields.registrationNumber'), value: tax.businessRegistrationNumber },
+                  { label: t('seller.fields.invoiceEmail'), value: tax.invoiceEmail },
+                  { label: t('seller.fields.registeredAddress'), value: [address.addressDetail, address.wardName, address.provinceName].filter(Boolean).join(', '), wide: true },
+                ]} />
+                {tax.registrationDocumentKey && (
+                  <div className="doc-gallery doc-gallery--single">
+                    <DocTile label={t('market.admin.sellerReviews.document')} value={tax.registrationDocumentKey} onOpen={setPreview} />
+                  </div>
+                )}
+              </>
+            ) : <p className="account-muted">—</p>}
+          </section>
+        </div>
+
+        <aside className="review-layout__side">
+          <section className="account-card review-card">
+            <h2 className="account-card__title admin-section-title"><Icon name="mapPin" size={18} />{t('market.admin.sellerReviews.pickup')}</h2>
+            {pickups.length ? pickups.map((a) => (
+              <div key={a.id} className="review-address">
+                <p className="review-address__who"><strong>{a.contactName}</strong><span>{a.contactPhone}</span></p>
+                <p className="account-muted">{[a.addressDetail, a.wardName, a.provinceName].filter(Boolean).join(', ')}</p>
+              </div>
+            )) : <p className="account-muted">—</p>}
+            <p className="review-subtitle">{t('market.admin.sellerReviews.carriers')}</p>
+            {carriers.length ? (
+              <ul className="review-chips">
+                {carriers.map((provider) => <li key={provider.code} className="review-chip"><Icon name="truck" size={14} />{provider.name}</li>)}
+              </ul>
+            ) : <p className="account-muted">—</p>}
+          </section>
+
+          <section className="account-card review-card">
+            <h2 className="account-card__title admin-section-title"><Icon name="shield" size={18} />{t('market.admin.sellerReviews.policies')}</h2>
+            {policies.length ? (
+              <ul className="review-policies">
+                {policies.map((policy) => <li key={policy}><Icon name="check" size={14} />{policy}</li>)}
+              </ul>
+            ) : <p className="account-muted">—</p>}
+          </section>
+        </aside>
       </div>
+
+      <Dialog open={preview !== null} onClose={() => setPreview(null)} title={preview?.label} size="lg"
+        footer={preview && <a href={preview.src} target="_blank" rel="noreferrer" className="btn btn--outline btn--sm">{t('market.admin.sellerReviews.openOriginal')}</a>}>
+        {preview && <img src={preview.src} alt={preview.label} className="doc-preview" />}
+      </Dialog>
 
       <ReasonDialog
         open={deciding !== null}
