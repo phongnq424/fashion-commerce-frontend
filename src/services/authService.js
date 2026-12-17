@@ -82,10 +82,18 @@ export async function requestPasswordResetOtp(identifier) {
   );
 }
 
-export async function resetPassword({ identifier, otp, newPassword }) {
+export async function verifyPasswordResetOtp({ identifier, otp }) {
+  return apiClient.post(
+    '/auth/password-reset/verify',
+    { identifier: normalizeIdentifier(identifier), otp },
+    { auth: false },
+  );
+}
+
+export async function resetPassword({ resetToken, newPassword }) {
   return apiClient.post(
     '/auth/password-reset',
-    { identifier: normalizeIdentifier(identifier), otp, newPassword },
+    { resetToken, newPassword },
     { auth: false },
   );
 }

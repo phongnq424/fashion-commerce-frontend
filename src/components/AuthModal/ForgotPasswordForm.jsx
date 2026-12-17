@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Button from '../common/Button';
 import Input from '../common/Input';
 import Icon from '../common/Icon';
@@ -7,7 +7,7 @@ import FormAlert from './FormAlert';
 import OtpBoxes from './OtpBoxes';
 import { emptyOtp } from './otp';
 import { useLanguage } from '../../hooks/useLanguage';
-import { requestPasswordResetOtp, resetPassword } from '../../services/authService';
+import { requestPasswordResetOtp, verifyPasswordResetOtp, resetPassword } from '../../services/authService';
 import { serverErrorKey, validateEmail, validateNewPassword } from './validation';
 
 const STEPS = ['email', 'otp', 'password'];
@@ -20,16 +20,15 @@ const isOtpError = (error) =>
 /**
  * Quên mật khẩu — 3 bước, mỗi bước 1 màn:
  *   1. Email           -> POST /auth/password-reset/otp (backend luôn trả cùng 1 kết quả, không lộ tài khoản)
- *   2. Mã xác thực     -> 6 ô nhập mã; đủ 6 số mới sang bước 3
- *   3. Mật khẩu mới    -> POST /auth/password-reset { identifier, otp, newPassword }
- * Backend chưa có API kiểm tra riêng mã OTP: mã chỉ được kiểm tra ở bước 3 (cùng lúc đổi mật khẩu, mã dùng 1 lần).
- * Mã sai / hết hạn -> quay lại bước 2 báo lỗi, mật khẩu vừa nhập vẫn được giữ để khỏi gõ lại.
+ *   2. Mã xác thực     -> POST /auth/password-reset/verify { identifier, otp }
+ *   3. Mật khẩu mới    -> POST /auth/password-reset { resetToken, newPassword }
  */
 function ForgotPasswordForm({ onSwitch }) {
   const { t } = useLanguage();
   const [step, setStep] = useState('email');
   const [email, setEmail] = useState('');
   const [digits, setDigits] = useState(emptyOtp);
+  const [resetToken, setResetToken] = useState('');
   const [values, setValues] = useState({ password: '', confirmPassword: '' });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -39,6 +38,7 @@ function ForgotPasswordForm({ onSwitch }) {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
   const [completed, setCompleted] = useState(false);
+  const verifying = useRef(false);
 
   useEffect(() => {
     if (secondsLeft <= 0) return undefined;
@@ -62,6 +62,7 @@ function ForgotPasswordForm({ onSwitch }) {
       const response = await requestPasswordResetOtp(email.trim());
       setSecondsLeft(response.resendAfter);
       setDigits(emptyOtp());
+      setResetToken('');
       if (isResend) {
         setResent(true);
         setFocusSignal((n) => n + 1);
@@ -75,16 +76,34 @@ function ForgotPasswordForm({ onSwitch }) {
     }
   };
 
-  // Bước 2 -> 3: đủ 6 chữ số mới cho qua
-  const confirmOtp = (code = otp) => {
+  const confirmOtp = async (code = otp) => {
+    if (verifying.current) return;
     if (!/^\d{6}$/.test(code)) {
       setErrors({ otp: 'auth.errors.otpRequired' });
       return;
     }
+    verifying.current = true;
+    setSubmitting(true);
     setErrors({});
     setServerError('');
     setResent(false);
-    setStep('password');
+    try {
+      const verification = await verifyPasswordResetOtp({ identifier: email.trim(), otp: code });
+      setResetToken(verification.resetToken);
+      setDigits(emptyOtp());
+      setStep('password');
+    } catch (error) {
+      if (isOtpError(error)) {
+        setDigits(emptyOtp());
+        setErrors({ otp: 'auth.errors.otpInvalidOrExpired' });
+        setFocusSignal((n) => n + 1);
+      } else {
+        setServerError(serverErrorKey(error));
+      }
+    } finally {
+      verifying.current = false;
+      setSubmitting(false);
+    }
   };
 
   const update = (field) => (event) => {
@@ -106,15 +125,18 @@ function ForgotPasswordForm({ onSwitch }) {
     setSubmitting(true);
     setServerError('');
     try {
-      await resetPassword({ identifier: email.trim(), otp, newPassword: values.password });
+      await resetPassword({ resetToken, newPassword: values.password });
+      setResetToken('');
+      setValues({ password: '', confirmPassword: '' });
       setCompleted(true);
     } catch (resetError) {
-      if (isOtpError(resetError)) {
-        // Mã sai / hết hạn -> về bước nhập mã, xoá mã cũ, giữ mật khẩu
+      if (resetError?.code === 'AUTH_PASSWORD_RESET_TOKEN_INVALID_OR_EXPIRED') {
+        setResetToken('');
         setDigits(emptyOtp());
-        setErrors({ otp: 'auth.errors.otpInvalidOrExpired' });
-        setStep('otp');
-        setFocusSignal((n) => n + 1);
+        setValues({ password: '', confirmPassword: '' });
+        setErrors({});
+        setStep('email');
+        setServerError('auth.errors.resetExpired');
       } else {
         setServerError(serverErrorKey(resetError));
       }
@@ -219,10 +241,11 @@ function ForgotPasswordForm({ onSwitch }) {
           }}
           onComplete={confirmOtp}
           invalid={Boolean(errors.otp)}
+          disabled={submitting || resending}
           focusSignal={focusSignal}
         />
-        <Button type="submit" fullWidth>
-          {t('auth.resetOtpNext')}
+        <Button type="submit" fullWidth disabled={submitting || resending}>
+          {submitting ? t('auth.otpVerifying') : t('auth.resetOtpNext')}
         </Button>
         <p className="otp-resend">
           {t('auth.otpNotReceived')}{' '}
@@ -231,7 +254,7 @@ function ForgotPasswordForm({ onSwitch }) {
               {t('auth.otpResendIn', { time: `${mm}:${ss}` })}
             </span>
           ) : (
-            <button type="button" className="auth-link auth-link--strong" onClick={() => sendOtp(true)} disabled={resending}>
+            <button type="button" className="auth-link auth-link--strong" onClick={() => sendOtp(true)} disabled={resending || submitting}>
               {resending ? t('auth.sending') : t('auth.otpResend')}
             </button>
           )}
@@ -239,6 +262,7 @@ function ForgotPasswordForm({ onSwitch }) {
         <button
           type="button"
           className="auth-link auth-back"
+          disabled={submitting || resending}
           onClick={() => {
             setStep('email');
             setErrors({});
@@ -289,13 +313,16 @@ function ForgotPasswordForm({ onSwitch }) {
         className="auth-link auth-back"
         disabled={submitting}
         onClick={() => {
-          setStep('otp');
+          setStep('email');
+          setResetToken('');
+          setDigits(emptyOtp());
+          setValues({ password: '', confirmPassword: '' });
           setErrors({});
           setServerError('');
         }}
       >
         <Icon name="chevronLeft" size={16} />
-        {t('auth.resetBackToOtp')}
+        {t('auth.resetStartOver')}
       </button>
     </form>
   );

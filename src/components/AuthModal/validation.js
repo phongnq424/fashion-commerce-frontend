@@ -94,6 +94,7 @@ export function serverErrorKey(error) {
     AUTH_PHONE_INVALID: 'auth.errors.phoneInvalid',
     AUTH_REGISTRATION_TOKEN_INVALID_OR_EXPIRED: 'auth.errors.registrationExpired',
     AUTH_REGISTRATION_IN_PROGRESS: 'auth.errors.registrationInProgress',
+    AUTH_PASSWORD_RESET_TOKEN_INVALID_OR_EXPIRED: 'auth.errors.resetExpired',
     AUTH_OTP_TEMPORARILY_UNAVAILABLE: 'auth.errors.verificationUnavailable',
     OTP_INVALID: 'auth.errors.otpInvalid',
     OTP_EXPIRED: 'auth.errors.otpExpired',

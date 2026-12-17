@@ -27,10 +27,12 @@ const otpChallenge = () => ({ expiresIn: 300, resendAfter: 60 });
 // Demo-only transient state: never persist verification challenges or proofs in db.json.
 const registrationChallenges = new Map();
 const registrationProofs = new Map();
+const passwordResetChallenges = new Map();
+const passwordResetProofs = new Map();
 const PROOF_TTL_MS = 10 * 60 * 1000;
 
 function purgeVerificationState() {
-  for (const entries of [registrationChallenges, registrationProofs]) {
+  for (const entries of [registrationChallenges, registrationProofs, passwordResetChallenges, passwordResetProofs]) {
     for (const [key, value] of entries) if (value.expiresAt <= Date.now()) entries.delete(key);
   }
 }
@@ -187,15 +189,37 @@ export const authRoutes = [
     if (session && !session.revokedAt) Object.assign(session, { revokedAt: now(), revokedReason: 'LOGOUT' });
     return undefined;
   }],
-  ['POST', '/auth/password-reset/otp', () => otpChallenge()],
-  ['POST', '/auth/password-reset', ({ db, body }) => {
-    if (body.otp !== DEMO_OTP) fail(400, 'AUTH_OTP_INVALID_OR_EXPIRED', 'Mã OTP không đúng (bản demo: 123456)');
-    rejectInvalidFields({ newPassword: validateNewPassword(body.newPassword ?? '') });
+  ['POST', '/auth/password-reset/otp', ({ db, body }) => {
+    purgeVerificationState();
     const user = findByIdentifier(db, body.identifier);
-    if (user) {
-      user.password = body.newPassword;
-      revokeSessions(db, user.id, 'PASSWORD_RESET');
+    if (user?.status === 'ACTIVE') {
+      passwordResetChallenges.set(user.id, { expiresAt: Date.now() + 300_000, attempts: 0 });
     }
+    return otpChallenge();
+  }],
+  ['POST', '/auth/password-reset/verify', ({ db, body }) => {
+    purgeVerificationState();
+    const user = findByIdentifier(db, body.identifier);
+    const challenge = user && passwordResetChallenges.get(user.id);
+    if (!challenge || user.status !== 'ACTIVE' || body.otp !== DEMO_OTP) {
+      if (challenge && ++challenge.attempts >= 5) passwordResetChallenges.delete(user.id);
+      fail(400, 'AUTH_OTP_INVALID_OR_EXPIRED', 'Mã OTP không đúng hoặc đã hết hạn.');
+    }
+    passwordResetChallenges.delete(user.id);
+    const resetToken = randomBytes(32).toString('base64url');
+    passwordResetProofs.set(resetToken, { userId: user.id, expiresAt: Date.now() + PROOF_TTL_MS });
+    return { resetToken, expiresIn: PROOF_TTL_MS / 1000 };
+  }],
+  ['POST', '/auth/password-reset', ({ db, body }) => {
+    rejectInvalidFields({ newPassword: validateNewPassword(body.newPassword ?? '') });
+    purgeVerificationState();
+    const proof = passwordResetProofs.get(body.resetToken);
+    if (!proof) fail(400, 'AUTH_PASSWORD_RESET_TOKEN_INVALID_OR_EXPIRED', 'Xác nhận đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.');
+    passwordResetProofs.delete(body.resetToken);
+    const user = db.users.find((candidate) => candidate.id === proof.userId && candidate.status === 'ACTIVE');
+    if (!user) fail(400, 'AUTH_PASSWORD_RESET_TOKEN_INVALID_OR_EXPIRED', 'Xác nhận đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.');
+    user.password = body.newPassword;
+    revokeSessions(db, user.id, 'PASSWORD_RESET');
     return undefined;
   }],
 

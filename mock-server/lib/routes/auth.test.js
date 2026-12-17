@@ -76,3 +76,31 @@ test('abandoned email verification expires without creating database users', () 
   }
   assert.equal(db.users.length, 0);
 });
+
+test('password reset verifies OTP before changing the password and consumes proof once', () => {
+  const user = { id: 'buyer-1', email: 'reset@example.com', phone: '0901234567', status: 'ACTIVE', password: 'OldPassword123' };
+  const db = { users: [user], sessions: [] };
+  route('/auth/password-reset/otp')({ db, body: { identifier: user.email } });
+  assert.throws(() => route('/auth/password-reset/verify')({ db, body: { identifier: user.email, otp: '000000' } }),
+    (error) => error.code === 'AUTH_OTP_INVALID_OR_EXPIRED');
+  assert.equal(user.password, 'OldPassword123');
+
+  const proof = route('/auth/password-reset/verify')({ db, body: { identifier: user.email, otp: '123456' } });
+  assert.equal(proof.resetToken.length, 43);
+  assert.equal(user.password, 'OldPassword123');
+  assert.throws(() => route('/auth/password-reset')({ db, body: { newPassword: 'NewPassword123' } }),
+    (error) => error.code === 'AUTH_PASSWORD_RESET_TOKEN_INVALID_OR_EXPIRED');
+
+  route('/auth/password-reset')({ db, body: { resetToken: proof.resetToken, newPassword: 'NewPassword123' } });
+  assert.equal(user.password, 'NewPassword123');
+  assert.throws(() => route('/auth/password-reset')({ db, body: { resetToken: proof.resetToken, newPassword: 'AnotherPassword123' } }),
+    (error) => error.code === 'AUTH_PASSWORD_RESET_TOKEN_INVALID_OR_EXPIRED');
+});
+
+test('unknown account cannot verify password reset OTP', () => {
+  const db = { users: [] };
+  assert.deepEqual(route('/auth/password-reset/otp')({ db, body: { identifier: 'unknown@example.com' } }),
+    { expiresIn: 300, resendAfter: 60 });
+  assert.throws(() => route('/auth/password-reset/verify')({ db, body: { identifier: 'unknown@example.com', otp: '123456' } }),
+    (error) => error.code === 'AUTH_OTP_INVALID_OR_EXPIRED');
+});
