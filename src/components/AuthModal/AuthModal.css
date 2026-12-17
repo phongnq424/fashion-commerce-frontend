@@ -470,3 +470,69 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Thanh 3 bước của Quên mật khẩu: Email -> Mã xác thực -> Mật khẩu mới */
+.auth-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.auth-steps__item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-align: center;
+}
+
+/* Đường nối giữa các bước */
+.auth-steps__item + .auth-steps__item::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  right: calc(50% + 18px);
+  left: calc(-50% + 18px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-border);
+}
+
+.auth-steps__item.is-done + .auth-steps__item::before,
+.auth-steps__item.is-current::before {
+  background: var(--color-brand);
+}
+
+.auth-steps__dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-surface);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+}
+
+.auth-steps__item.is-current {
+  color: var(--color-heading-accent);
+}
+
+.auth-steps__item.is-current .auth-steps__dot {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.auth-steps__item.is-done .auth-steps__dot {
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+  color: var(--color-heading-accent);
+}
