@@ -9,24 +9,33 @@ import {
   updateCartItem,
   updateCartSelection,
 } from '../services/cartService';
-import { readLocalCart, readVariantLabels, rememberVariantLabel, writeLocalCart } from '../services/localCart';
+import {
+  clearLocalCart,
+  readLocalCart,
+  readVariantLabels,
+  rememberVariantLabel,
+  writeLocalCart,
+} from '../services/localCart';
 import { getProductById } from '../services/productService';
 import { findVariant } from '../utils/productVariants';
 
 const MOCK_MAX_QUANTITY = 10;
 
 /**
- * Giỏ hàng cho toàn site. Có 2 nơi lưu, giao diện KHÔNG cần biết:
- *   - 'server': giỏ Backend (GET/POST/PUT/DELETE /cart...) khi ĐÃ đăng nhập và sản phẩm có variantId
- *   - 'local' : localStorage khi chưa đăng nhập (đăng nhập xong được chuyển lên giỏ Backend)
- * Đăng nhập xong -> các dòng local có variantId được tự chuyển lên giỏ Backend.
+ * Giỏ hàng cho toàn site. Giỏ hàng gắn với TÀI KHOẢN:
+ *   - CHƯA đăng nhập: không thêm được vào giỏ (addItem trả { status: 'needsLogin' }), giỏ luôn trống.
+ *   - ĐÃ đăng nhập : giỏ Backend (GET/POST/PUT/DELETE /cart...).
+ *   - Đăng xuất    : xoá sạch giỏ đang hiện + giỏ local trong trình duyệt (người sau dùng máy không thấy).
+ * 'local' (localStorage) chỉ còn để chuyển giỏ cũ (lưu từ bản trước) lên Backend khi đăng nhập;
+ * chuyển xong (thành công hay không) giỏ local được xoá, không hiện ra nữa.
  *
  * Mỗi dòng giỏ (item): { key, origin, id, productId, variantId, shopId, shopName, name, image, variantText,
  *   unitPrice, originalPrice, quantity, maxQuantity, selected, availability }
  *   Giỏ Backend trả theo từng shop (CartResponse.shops[]) -> trang giỏ hàng nhóm lại theo shopId.
  *
  * Hàm:
- *   addItem(product, options)  -> { status: 'added', key } | { status: 'needsOptions' }  (lỗi Backend thì throw ApiError)
+ *   addItem(product, options)  -> { status: 'added', key } | { status: 'needsOptions' } | { status: 'needsLogin' }
+ *                                 (lỗi Backend thì throw ApiError)
  *     key = mã dòng giỏ vừa thêm -> "Mua ngay" dùng để trang thanh toán chỉ lấy đúng món này
  *     options.gift = { name, image, originalPrice, option } -> quà tặng kèm (hiện ở trang thanh toán)
  *   updateQuantity(item, n) | toggleSelected(item, bool) | setAllSelected(bool) | setItemsSelected(items, bool)
@@ -46,6 +55,9 @@ export function CartProvider({ children }) {
 
   const versionRef = useRef(null);
   const queueRef = useRef(Promise.resolve());
+  // Tăng mỗi lần đăng nhập / đăng xuất. Lệnh gửi Backend từ phiên CŨ mà trả về muộn (sau khi đã đăng xuất)
+  // sẽ bị bỏ qua, không làm giỏ của tài khoản cũ hiện lại.
+  const sessionRef = useRef(0);
 
   useEffect(() => {
     writeLocalCart(localItems);
@@ -61,14 +73,24 @@ export function CartProvider({ children }) {
   // Sai version (giỏ bị sửa ở tab khác) -> tải lại giỏ rồi thử lại 1 lần.
   const runServer = useCallback(
     (operation) => {
+      const session = sessionRef.current;
+      const apply = (cart) => {
+        if (session !== sessionRef.current) {
+          throw new ApiError({ code: 'CART_SESSION_CHANGED', message: 'Cart session changed' });
+        }
+        return applyServerCart(cart);
+      };
       const task = queueRef.current.then(async () => {
-        if (versionRef.current == null) applyServerCart(await fetchCart());
+        if (session !== sessionRef.current) {
+          throw new ApiError({ code: 'CART_SESSION_CHANGED', message: 'Cart session changed' });
+        }
+        if (versionRef.current == null) apply(await fetchCart());
         try {
-          return applyServerCart(await operation(versionRef.current));
+          return apply(await operation(versionRef.current));
         } catch (error) {
           if (error instanceof ApiError && error.code === 'CART_VERSION_CONFLICT') {
-            applyServerCart(await fetchCart());
-            return applyServerCart(await operation(versionRef.current));
+            apply(await fetchCart());
+            return apply(await operation(versionRef.current));
           }
           throw error;
         }
@@ -81,22 +103,34 @@ export function CartProvider({ children }) {
 
   const reload = useCallback(async () => {
     if (!userKey) return;
+    const session = sessionRef.current;
     setStatus('loading');
     try {
-      applyServerCart(await fetchCart());
+      const cart = await fetchCart();
+      if (session !== sessionRef.current) return;
+      applyServerCart(cart);
       setStatus('ready');
     } catch (error) {
+      if (session !== sessionRef.current) return;
       console.error(error);
       setStatus('error');
     }
   }, [userKey, applyServerCart]);
 
-  // Đăng nhập / đăng xuất -> tải giỏ Backend + chuyển giỏ local lên
+  // Đăng nhập / đăng xuất -> tải giỏ Backend + chuyển giỏ local cũ lên
   useEffect(() => {
     if (isAuthLoading) return undefined;
+    // Phiên mới: bỏ mọi kết quả Backend của phiên trước, xoá giỏ đang hiện
+    sessionRef.current += 1;
+    queueRef.current = Promise.resolve();
+    versionRef.current = null;
+    setServerCart(null);
+    setPendingKeys(new Set());
+
     if (!userKey) {
-      versionRef.current = null;
-      setServerCart(null);
+      // Chưa đăng nhập / vừa đăng xuất -> giỏ trống, xoá luôn giỏ lưu trong trình duyệt
+      setLocalItems([]);
+      clearLocalCart();
       setStatus('ready');
       return undefined;
     }
@@ -115,12 +149,15 @@ export function CartProvider({ children }) {
             await runServer((version) =>
               addCartItem({ expectedVersion: version, variantId: line.variantId, quantity: line.quantity }),
             );
-            setLocalItems((items) => items.filter((item) => item.key !== line.key));
           } catch (error) {
             console.warn('[Cart] Không chuyển được sản phẩm lên giỏ Backend', line.name, error);
           }
         }
-        if (!cancelled) setStatus('ready');
+        if (cancelled) return;
+        // Giỏ gắn với tài khoản: chuyển xong thì bỏ giỏ local (kể cả dòng không chuyển được)
+        setLocalItems([]);
+        clearLocalCart();
+        setStatus('ready');
       } catch (error) {
         console.error(error);
         if (!cancelled) setStatus('error');
@@ -174,6 +211,8 @@ export function CartProvider({ children }) {
 
   const addItem = useCallback(
     async (product, options = {}) => {
+      // Phải đăng nhập mới được thêm vào giỏ (cả "Thêm vào giỏ" lẫn "Mua ngay")
+      if (!userKey) return { status: 'needsLogin' };
       const quantity = options.quantity ?? 1;
       let { variant = null, size, color } = options;
       let image = options.image ?? product.image ?? null;
@@ -378,14 +417,15 @@ export function CartProvider({ children }) {
       const color = label.color ?? item.options.COLOR ?? null;
       return { ...item, size, color };
     });
-    return [...fromServer, ...localItems].map((item) => ({
+    // Chưa đăng nhập -> không hiện gì (kể cả dòng local còn sót trong state)
+    return (userKey ? [...fromServer, ...localItems] : []).map((item) => ({
       ...item,
       variantText: [item.color, item.size].filter(Boolean).join(' / '),
       lineTotal: item.unitPrice * item.quantity,
       pending: pendingKeys.has(item.key),
       purchasable: item.availability === 'AVAILABLE',
     }));
-  }, [serverCart, localItems, labels, pendingKeys]);
+  }, [userKey, serverCart, localItems, labels, pendingKeys]);
 
   // Chọn / bỏ chọn nhiều dòng một lúc (cả giỏ, hoặc mọi dòng của 1 shop). Dòng Backend gửi 1 lần PUT /cart/selection.
   const setItemsSelected = useCallback(
