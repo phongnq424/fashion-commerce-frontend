@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '../../../components/common/Button';
 import Icon from '../../../components/common/Icon';
 import Input from '../../../components/common/Input';
@@ -9,6 +9,7 @@ import { getSessions, revokeSession } from '../../../services/authService';
 import { formatDateTime } from '../../../utils/status';
 import AccountLayout from '../components/AccountLayout';
 import { validateNewPassword } from '../../../components/AuthModal/validation';
+import PasswordField from '../../../components/AuthModal/PasswordField';
 import './SecurityScreen.css';
 
 const PHONE_RE = /^(0|\+?84)(3|5|7|8|9)\d{8}$/;
@@ -99,7 +100,12 @@ function PasswordForm({ onNotify }) {
   const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
-  const update = (name) => (event) => setForm((prev) => ({ ...prev, [name]: event.target.value }));
+  const currentRef = useRef(null);
+  // Gõ lại ô nào -> bỏ lỗi của ô đó
+  const update = (name) => (event) => {
+    setForm((prev) => ({ ...prev, [name]: event.target.value }));
+    setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev));
+  };
 
   const submit = async (event) => {
     event.preventDefault();
@@ -117,8 +123,12 @@ function PasswordForm({ onNotify }) {
       onNotify?.('success', t('market.security.passwordChanged'));
       openAuth('login');
     } catch (error) {
-      if (error?.code === 'ACCOUNT_CURRENT_PASSWORD_INVALID') setErrors({ currentPassword: t(errorKey(error)) });
-      else if (error?.code === 'ACCOUNT_PASSWORD_UNCHANGED') setErrors({ newPassword: t(errorKey(error)) });
+      if (error?.code === 'ACCOUNT_CURRENT_PASSWORD_INVALID') {
+        // Backend chỉ kiểm tra mật khẩu hiện tại khi bấm Đổi -> báo ngay tại ô + chọn sẵn chữ để gõ lại
+        setErrors({ currentPassword: t(errorKey(error)) });
+        currentRef.current?.focus();
+        currentRef.current?.select();
+      } else if (error?.code === 'ACCOUNT_PASSWORD_UNCHANGED') setErrors({ newPassword: t(errorKey(error)) });
       else onNotify?.('error', t(errorKey(error)));
       setSaving(false);
     }
@@ -130,10 +140,27 @@ function PasswordForm({ onNotify }) {
         <Icon name="shield" size={18} />
         {t('market.security.passwordTitle')}
       </h2>
-      <Input label={t('market.security.currentPassword')} type="password" required autoComplete="current-password" value={form.currentPassword} onChange={update('currentPassword')} error={errors.currentPassword} />
+      <div className="security-form__current">
+        <PasswordField
+          ref={currentRef}
+          label={t('market.security.currentPassword')}
+          required
+          autoComplete="current-password"
+          value={form.currentPassword}
+          onChange={update('currentPassword')}
+          error={errors.currentPassword}
+        />
+        {/* Quên mật khẩu hiện tại -> mở luồng đặt lại mật khẩu bằng mã OTP (popup đăng nhập, màn "forgot") */}
+        <p className={`security-form__forgot ${errors.currentPassword ? 'is-alert' : ''}`}>
+          {errors.currentPassword && <span>{t('market.security.forgotHint')}</span>}
+          <button type="button" className="security-form__forgot-link" onClick={() => openAuth('forgot')}>
+            {t('auth.forgotLink')}
+          </button>
+        </p>
+      </div>
       <div className="address-form__row">
-        <Input label={t('market.security.newPassword')} type="password" required autoComplete="new-password" value={form.newPassword} onChange={update('newPassword')} error={errors.newPassword} hint={t('market.security.passwordHint')} />
-        <Input label={t('market.security.confirmPassword')} type="password" required autoComplete="new-password" value={form.confirm} onChange={update('confirm')} error={errors.confirm} />
+        <PasswordField label={t('market.security.newPassword')} required autoComplete="new-password" value={form.newPassword} onChange={update('newPassword')} error={errors.newPassword} hint={t('market.security.passwordHint')} />
+        <PasswordField label={t('market.security.confirmPassword')} required autoComplete="new-password" value={form.confirm} onChange={update('confirm')} error={errors.confirm} />
       </div>
       <p className="account-muted">
         <Icon name="info" size={14} /> {t('market.security.passwordNote')}

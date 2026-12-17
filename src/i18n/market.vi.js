@@ -25,6 +25,8 @@ const marketVi = {
       voucherPlaceholder: 'Mã giảm giá của shop',
       apply: 'Áp dụng',
       removeVoucher: 'Bỏ mã {code}',
+      removeCode: 'Gỡ mã',
+      voucherApplied: 'Đã áp dụng',
       voucherNotApplied: 'Mã chưa được áp dụng: {codes}.',
       removeInvalid: 'Bỏ các mã này',
       noPaymentMethods: 'Chưa có phương thức thanh toán khả dụng cho đơn này.',
@@ -542,6 +544,7 @@ const marketVi = {
         weak: 'Mật khẩu chưa đủ mạnh.',
         confirm: 'Mật khẩu nhập lại không khớp.',
       },
+      forgotHint: 'Không nhớ mật khẩu hiện tại?',
     },
   },
   // Khung chat với shop (Backend chưa có API chat -> tin nhắn giả lập trên trình duyệt)

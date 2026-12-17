@@ -23,6 +23,8 @@ const marketEn = {
       voucherPlaceholder: 'Shop voucher code',
       apply: 'Apply',
       removeVoucher: 'Remove code {code}',
+      removeCode: 'Remove',
+      voucherApplied: 'Applied',
       voucherNotApplied: 'Codes not applied: {codes}.',
       removeInvalid: 'Remove these codes',
       noPaymentMethods: 'No payment method is available for this order.',
@@ -540,6 +542,7 @@ const marketEn = {
         weak: 'The password is not strong enough.',
         confirm: 'Passwords do not match.',
       },
+      forgotHint: 'Can’t remember your current password?',
     },
   },
   shopChat: {

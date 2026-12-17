@@ -7,9 +7,11 @@ import { getAvailableVouchers } from '../../../services/orderService';
 
 const optionText = (options) => Object.values(options ?? {}).filter(Boolean).join(' / ');
 
-// Ô nhập mã + mã gợi ý của 1 shop (GET /vouchers/available)
+// Ô nhập mã + mã gợi ý của 1 shop (GET /vouchers/available).
+// BE chỉ cho 1 mã / shop (VOUCHER_SHOP_LIMIT) -> mã đã áp dụng hiện ngay trong ô (khoá lại),
+// nút đổi thành "Gỡ mã"; bấm mã gợi ý khác thì thay mã cũ thay vì cộng thêm.
 function ShopVouchers({ shop, codes, onAdd, onRemove, readOnly }) {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const [value, setValue] = useState('');
   const [available, setAvailable] = useState([]);
 
@@ -25,55 +27,75 @@ function ShopVouchers({ shop, codes, onAdd, onRemove, readOnly }) {
   }, [shop.shopId, shop.itemsSubtotalMinor, shop.shippingFeeMinor, readOnly]);
 
   if (readOnly) return null;
+  const appliedCode = codes[0] ?? null;
+
   const submit = (event) => {
     event.preventDefault();
+    if (appliedCode) {
+      onRemove(appliedCode);
+      return;
+    }
     const code = value.trim().toUpperCase();
-    if (code) onAdd(code);
+    if (code) onAdd(code, codes);
     setValue('');
   };
 
   return (
     <div className="voucher">
       <form className="voucher__form" onSubmit={submit}>
-        <input
-          className="input"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          placeholder={t('market.checkout.voucherPlaceholder')}
-          aria-label={t('market.checkout.voucherPlaceholder')}
-          pattern="[A-Za-z0-9_\-]+"
-          maxLength={60}
-        />
-        <button type="submit" className="btn btn--outline btn--sm voucher__submit">
-          {t('market.checkout.apply')}
+        {/* Ô nhập cùng chiều cao + viền với các ô khác của trang thanh toán; icon phiếu giảm giá bên trái */}
+        <label className={`voucher__field${appliedCode ? ' voucher__field--applied' : ''}`}>
+          <Icon name="ticket" size={18} />
+          <input
+            className="voucher__input"
+            value={appliedCode ?? value}
+            onChange={(event) => setValue(event.target.value)}
+            readOnly={Boolean(appliedCode)}
+            placeholder={t('market.checkout.voucherPlaceholder')}
+            aria-label={t('market.checkout.voucherPlaceholder')}
+            pattern="[A-Za-z0-9_\-]+"
+            maxLength={60}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {appliedCode && (
+            <span className="voucher__applied-badge">
+              <Icon name="check" size={14} />
+              {t('market.checkout.voucherApplied')}
+            </span>
+          )}
+        </label>
+        <button
+          type="submit"
+          className={`btn btn--sm voucher__submit ${appliedCode ? 'btn--ghost voucher__submit--remove' : 'btn--outline'}`}
+          aria-label={appliedCode ? t('market.checkout.removeVoucher', { code: appliedCode }) : undefined}
+        >
+          {appliedCode ? t('market.checkout.removeCode') : t('market.checkout.apply')}
         </button>
       </form>
       {available.length > 0 && (
         <div className="voucher__chips">
-          {available
-            .filter((voucher) => !codes.includes(voucher.code))
-            .map((voucher) => (
-              <button key={voucher.id} type="button" className="voucher-chip" onClick={() => onAdd(voucher.code)} title={voucher.name}>
-                {voucher.code} · −{formatPrice(voucher.estimatedDiscountMinor, language)}
+          {available.map((voucher) => {
+            const active = voucher.code === appliedCode;
+            return (
+              <button
+                key={voucher.id}
+                type="button"
+                className="voucher-chip"
+                aria-pressed={active}
+                onClick={() => (active ? onRemove(voucher.code) : onAdd(voucher.code, codes))}
+                title={voucher.name}
+              >
+                {voucher.code}
               </button>
-            ))}
-        </div>
-      )}
-      {codes.length > 0 && (
-        <div className="voucher__chips">
-          {codes.map((code) => (
-            <span key={code} className="voucher-chip voucher__applied">
-              {code}
-              <button type="button" className="voucher__remove" onClick={() => onRemove(code)} aria-label={t('market.checkout.removeVoucher', { code })}>
-                <Icon name="close" size={12} />
-              </button>
-            </span>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
+
 
 /**
  * Cột phải trang thanh toán.
@@ -117,7 +139,11 @@ function CheckoutSummary({ preview, lines, voucherCodes, onVoucherCodesChange, r
     );
   }
 
-  const addCode = (code) => !voucherCodes.includes(code) && onVoucherCodesChange([...voucherCodes, code]);
+  // replaced = mã đang áp dụng của cùng shop -> bỏ đi trước khi thêm (mỗi shop 1 mã, theo luật của BE)
+  const addCode = (code, replaced = []) => {
+    if (voucherCodes.includes(code)) return;
+    onVoucherCodesChange([...voucherCodes.filter((item) => !replaced.includes(item)), code]);
+  };
   const removeCode = (code) => onVoucherCodesChange(voucherCodes.filter((item) => item !== code));
   const applied = preview.appliedVouchers ?? [];
   const unapplied = voucherCodes.filter((code) => !applied.some((v) => v.code === code));
