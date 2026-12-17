@@ -113,19 +113,11 @@ const adminEn = {
     },
     roles: {
       SHOP_OWNER: 'Store owner',
-      SHOP_MANAGER: 'Manager',
-      SHOP_CATALOG: 'Catalog staff',
-      SHOP_ORDERS: 'Order staff',
-      SHOP_SUPPORT: 'Support staff',
-      SHOP_FINANCE: 'Finance staff',
+      SHOP_STAFF: 'Shop staff',
     },
     roleHints: {
       SHOP_OWNER: 'Full store administration.',
-      SHOP_MANAGER: 'Manage products, orders, staff and settings.',
-      SHOP_CATALOG: 'Create, edit and publish products and inventory.',
-      SHOP_ORDERS: 'Confirm, pack and ship orders, collect COD.',
-      SHOP_SUPPORT: 'Handle returns and reply to reviews.',
-      SHOP_FINANCE: 'Reconcile COD and refunds.',
+      SHOP_STAFF: 'Manage products, inventory, orders and customer support.',
     },
     genders: {
       FEMALE: 'Women',
@@ -630,6 +622,8 @@ const adminEn = {
         password: 'Please enter your password.',
         invalid: 'Incorrect email or password.',
         denied: 'This account cannot access the admin.',
+        deniedWithRoles: 'Account {email} currently has roles: {roles}. A platform staff role is required to access the admin.',
+        unexpected: 'Unable to sign in (error code: {code}).',
       },
     },
     pagination: {

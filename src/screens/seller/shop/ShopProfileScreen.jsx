@@ -7,7 +7,7 @@ import Input from '../../../components/common/Input';
 import Textarea from '../../../components/common/Textarea';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
-import { deleteShop, getShop, updateShop } from '../../../services/seller/shopService';
+import { deleteShop, getShop, updateShop, uploadShopImage } from '../../../services/seller/shopService';
 import { ImageField } from '../onboarding/OnboardingSteps';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
@@ -38,6 +38,7 @@ function ProfileForm({ shopId, onNotify }) {
   const { isOwner, refreshShops, can } = useSeller();
   const [shop, setShop] = useState(null);
   const [form, setForm] = useState(null);
+  const [imageUrls, setImageUrls] = useState({ logo: '', banner: '' });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -47,6 +48,7 @@ function ProfileForm({ shopId, onNotify }) {
     const data = await getShop(shopId);
     setShop(data);
     setForm(fromShop(data));
+    setImageUrls({ logo: data.logoUrl ?? '', banner: data.bannerUrl ?? '' });
   }, [shopId]);
 
   useEffect(() => {
@@ -55,6 +57,11 @@ function ProfileForm({ shopId, onNotify }) {
 
   if (!form) return <div className="account-skeleton" />;
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value?.target ? value.target.value : value }));
+  const uploadImage = (kind) => async (file) => {
+    const result = await uploadShopImage(shopId, kind, file);
+    setImageUrls((urls) => ({ ...urls, [kind]: result.url }));
+    return result;
+  };
 
   const save = async (event) => {
     event.preventDefault();
@@ -118,9 +125,9 @@ function ProfileForm({ shopId, onNotify }) {
       <div className="seller-detail__main">
         {/* Xem trước đầu trang shop */}
         <section className="account-card seller-card shop-preview">
-          <div className="shop-preview__banner">{form.bannerKey ? <img src={form.bannerKey} alt="" /> : null}</div>
+          <div className="shop-preview__banner">{imageUrls.banner ? <img src={imageUrls.banner} alt="" /> : null}</div>
           <div className="shop-preview__info">
-            <span className="seller-avatar shop-preview__logo">{form.logoKey ? <img src={form.logoKey} alt="" /> : form.name.charAt(0).toUpperCase()}</span>
+            <span className="seller-avatar shop-preview__logo">{imageUrls.logo ? <img src={imageUrls.logo} alt="" /> : form.name.charAt(0).toUpperCase()}</span>
             <div>
               <p className="shop-card__name">{form.name || '—'}</p>
               <p className="cell-sub">trendylab.vn/shop/{form.slug}</p>
@@ -136,8 +143,8 @@ function ProfileForm({ shopId, onNotify }) {
               <Input label={t('seller.profile.slug')} value={form.slug} maxLength={180} onChange={(e) => set('slug')(e.target.value.toLowerCase())} error={errors.slug} hint={t('seller.profile.slugHint')} />
             </div>
             <div className="seller-form__row">
-              <ImageField label={t('seller.fields.avatar')} hint={t('seller.fields.imageHint')} value={form.logoKey} onChange={set('logoKey')} />
-              <ImageField label={t('seller.fields.cover')} hint={t('seller.fields.imageHint')} value={form.bannerKey} onChange={set('bannerKey')} ratio="wide" />
+              <ImageField label={t('seller.fields.avatar')} hint={t('seller.fields.imageHint')} value={form.logoKey} onChange={set('logoKey')} previewUrl={imageUrls.logo} upload={uploadImage('logo')} />
+              <ImageField label={t('seller.fields.cover')} hint={t('seller.fields.imageHint')} value={form.bannerKey} onChange={set('bannerKey')} previewUrl={imageUrls.banner} upload={uploadImage('banner')} ratio="wide" />
             </div>
             <Textarea label={t('seller.fields.description')} value={form.description} maxLength={5000} rows={4} onChange={set('description')} />
           </div>

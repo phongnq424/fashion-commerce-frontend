@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Button from '../../../components/common/Button';
+import PrivateEvidence from '../../../components/common/PrivateEvidence';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
 import Input from '../../../components/common/Input';
@@ -8,7 +9,7 @@ import StatusBadge from '../../../components/common/StatusBadge';
 import Textarea from '../../../components/common/Textarea';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
-import { RETURN_STEPS } from '../../../services/returnService';
+import { getShopEvidenceUrl, RETURN_STEPS } from '../../../services/returnService';
 import { decideReturn, getShopReturn, manualCodRefund, receiveReturn } from '../../../services/seller/sellerReturnService';
 import { formatPrice } from '../../../utils/format';
 import { formatDateTime, statusTone } from '../../../utils/status';
@@ -224,11 +225,10 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
             </dl>
             {data.evidenceKeys?.length > 0 && (
               <ul className="image-urls return-evidence">
-                {data.evidenceKeys.map((url) => (
-                  <li key={url} className="image-urls__item">
-                    <a href={url} target="_blank" rel="noreferrer">
-                      <img src={url} alt={t('returns.evidence')} />
-                    </a>
+                {data.evidenceKeys.map((key, index) => (
+                  <li key={key} className="image-urls__item">
+                    <PrivateEvidence evidenceKey={key} label={t('returns.evidence')}
+                      loadUrl={() => getShopEvidenceUrl(data.shopId, data.id, index)} />
                   </li>
                 ))}
               </ul>

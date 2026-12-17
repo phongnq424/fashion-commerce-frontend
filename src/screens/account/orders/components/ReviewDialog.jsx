@@ -5,6 +5,7 @@ import Input from '../../../../components/common/Input';
 import Textarea from '../../../../components/common/Textarea';
 import { useLanguage } from '../../../../hooks/useLanguage';
 import { formatOptions } from '../../../../utils/status';
+import { uploadReviewImage } from '../../../../services/reviewService';
 import ImageUrlField from './ImageUrlField';
 import StarPicker from './StarPicker';
 
@@ -74,7 +75,8 @@ function ReviewDialog({ open, item, review, onClose, onSubmit }) {
           placeholder={t('reviewForm.bodyPlaceholder')}
           onChange={(event) => setBody(event.target.value)}
         />
-        <ImageUrlField label={t('reviewForm.images')} value={mediaKeys} onChange={setMediaKeys} max={8} />
+        <ImageUrlField label={t('reviewForm.images')} value={mediaKeys} onChange={setMediaKeys}
+          upload={(file) => uploadReviewImage(item.id, file)} urls={review?.mediaUrls ?? []} max={8} />
       </form>
     </Dialog>
   );

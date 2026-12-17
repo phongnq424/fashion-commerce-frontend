@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import EmptyState from '../../../components/common/EmptyState';
@@ -8,7 +8,6 @@ import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
 import { useCategoryOptions } from '../../../services/seller/catalogOptions';
 import {
-  addImage,
   addVariant,
   createProduct,
   deleteImage,
@@ -22,6 +21,7 @@ import {
   updateVariant,
   updateVariantPrice,
   updateVariantStatus,
+  uploadProductImage,
 } from '../../../services/seller/sellerProductService';
 import { formatDateTime, statusTone } from '../../../utils/status';
 import RequireShop from '../components/RequireShop';
@@ -72,6 +72,8 @@ function CreateForm({ shopId, onNotify }) {
   const categories = useCategoryOptions();
   const [basic, setBasic] = useState(EMPTY);
   const [images, setImages] = useState([]); // [{ id, url, primary }]
+  const previews = useRef([]);
+  useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
   const [matrix, setMatrix] = useState({ options: [], variants: [] });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -86,8 +88,9 @@ function CreateForm({ shopId, onNotify }) {
       return;
     }
     setSaving(true);
+    let created = null;
     try {
-      const created = await createProduct(shopId, {
+      created = await createProduct(shopId, {
         ...basic,
         sellerProductCode: basic.sellerProductCode.trim() || null,
         material: basic.material.trim() || null,
@@ -97,14 +100,20 @@ function CreateForm({ shopId, onNotify }) {
         sizeChart: null,
         options: matrix.options,
         variants: matrix.variants,
-        images: images.map((img, i) => ({ storageKey: img.url, altText: basic.name, sortOrder: i, primary: img.primary, variantSellerSku: null })),
+        images: [],
       });
+      for (const [index, image] of images.entries()) {
+        created = await uploadProductImage(shopId, created.id, image.file, {
+          expectedVersion: created.version, altText: basic.name, sortOrder: index, primary: image.primary,
+        });
+      }
       if (publish) await publishProduct(shopId, created.id, created.version);
       onNotify?.('success', t(publish ? 'seller.productForm.createdPublished' : 'seller.productForm.createdDraft'));
       navigate(`/seller/products/${created.id}`, { replace: true });
     } catch (error) {
       console.error(error);
       onNotify?.('error', t(ERROR_KEYS[error?.code] ?? 'account.actionError'));
+      if (created) navigate(`/seller/products/${created.id}`, { replace: true });
     } finally {
       setSaving(false);
     }
@@ -130,7 +139,11 @@ function CreateForm({ shopId, onNotify }) {
           <ImageListEditor
             images={images}
             error={errors.images}
-            onAdd={(url) => setImages((list) => [...list, { id: `${Date.now()}-${list.length}`, url, primary: list.length === 0 }])}
+            onAdd={(file) => {
+              const url = URL.createObjectURL(file);
+              previews.current.push(url);
+              setImages((list) => [...list, { id: crypto.randomUUID(), file, url, primary: list.length === 0 }]);
+            }}
             onRemove={(id) =>
               setImages((list) => {
                 const next = list.filter((img) => img.id !== id);
@@ -280,7 +293,7 @@ function EditForm({ shopId, productId, onNotify }) {
           <ImageListEditor
             images={sorted}
             busy={busy || !can('shop.product.update')}
-            onAdd={(url) => run(() => addImage(shopId, productId, { expectedVersion: v, storageKey: url, altText: product.name, sortOrder: sorted.length, primary: false }), 'seller.productForm.imageAdded')}
+            onAdd={(file) => run(() => uploadProductImage(shopId, productId, file, { expectedVersion: v, altText: product.name, sortOrder: sorted.length, primary: sorted.length === 0 }), 'seller.productForm.imageAdded')}
             onRemove={(id) => run(() => deleteImage(shopId, productId, id, v), 'seller.productForm.imageRemoved')}
             onPrimary={(id) => run(() => setPrimaryImage(shopId, productId, id, v), 'seller.productForm.saved')}
             onMove={moveImage}

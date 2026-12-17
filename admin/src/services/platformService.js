@@ -39,6 +39,8 @@ export const ONBOARDING_REVIEW_STATUSES = ['PENDING_REVIEW', 'REJECTED', 'COMPLE
 export const getOnboardingQueue = ({ status = 'PENDING_REVIEW', limit = PAGE, offset = 0 } = {}) =>
   apiClient.get(`/admin/seller-onboardings/reviews?${qs({ status, limit, offset })}`);
 export const getOnboarding = (id) => apiClient.get(`/admin/seller-onboardings/${enc(id)}`);
+export const getOnboardingDocumentUrl = (id, kind) =>
+  apiClient.get(`/admin/seller-onboardings/${enc(id)}/documents/${enc(kind)}/url`);
 export const decideOnboarding = (id, { decision, note }) =>
   apiClient.post(`/admin/seller-onboardings/${enc(id)}/decision`, { decision, note: note?.trim() || null });
 

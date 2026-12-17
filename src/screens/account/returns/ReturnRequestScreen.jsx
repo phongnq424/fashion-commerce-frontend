@@ -7,7 +7,7 @@ import Textarea from '../../../components/common/Textarea';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { getMyOrder } from '../../../services/myOrderService';
-import { createReturn, RETURN_REASONS } from '../../../services/returnService';
+import { createReturn, uploadReturnEvidence, RETURN_REASONS } from '../../../services/returnService';
 import { formatPrice } from '../../../utils/format';
 import { formatOptions } from '../../../utils/status';
 import AccountLayout from '../components/AccountLayout';
@@ -194,7 +194,8 @@ function ReturnRequestScreen({ onNotify }) {
                 placeholder={t('returns.descriptionPlaceholder')}
                 onChange={(event) => setDescription(event.target.value)}
               />
-              <ImageUrlField label={t('returns.evidence')} value={evidence} onChange={setEvidence} max={8} />
+              <ImageUrlField label={t('returns.evidence')} value={evidence} onChange={setEvidence}
+                upload={(file) => uploadReturnEvidence(shopOrderId, file)} max={8} />
             </section>
           </div>
 

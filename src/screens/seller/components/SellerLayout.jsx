@@ -22,39 +22,39 @@ const NAV_GROUPS = [
   {
     id: 'orders',
     items: [
-      { id: 'orders', to: '/seller/orders', icon: 'receipt', badge: 'pendingOrders', roles: ['SHOP_MANAGER', 'SHOP_ORDERS', 'SHOP_SUPPORT', 'SHOP_FINANCE'] },
-      { id: 'returns', to: '/seller/returns', icon: 'refresh', badge: 'requestedReturns', roles: ['SHOP_MANAGER', 'SHOP_SUPPORT', 'SHOP_FINANCE'] },
-      { id: 'cod', to: '/seller/cod', icon: 'card', roles: ['SHOP_MANAGER', 'SHOP_ORDERS', 'SHOP_FINANCE'] },
+      { id: 'orders', to: '/seller/orders', icon: 'receipt', badge: 'pendingOrders', roles: ['SHOP_STAFF'] },
+      { id: 'returns', to: '/seller/returns', icon: 'refresh', badge: 'requestedReturns', roles: ['SHOP_STAFF'] },
+      { id: 'cod', to: '/seller/cod', icon: 'card', roles: ['SHOP_STAFF'] },
     ],
   },
   {
     id: 'products',
     items: [
-      { id: 'products', to: '/seller/products', icon: 'hanger', end: true, roles: ['SHOP_MANAGER', 'SHOP_CATALOG'] },
-      { id: 'newProduct', to: '/seller/products/new', icon: 'plus', roles: ['SHOP_MANAGER', 'SHOP_CATALOG'] },
-      { id: 'inventory', to: '/seller/inventory', icon: 'package', roles: ['SHOP_MANAGER', 'SHOP_CATALOG', 'SHOP_ORDERS'] },
+      { id: 'products', to: '/seller/products', icon: 'hanger', end: true, roles: ['SHOP_STAFF'] },
+      { id: 'newProduct', to: '/seller/products/new', icon: 'plus', roles: ['SHOP_STAFF'] },
+      { id: 'inventory', to: '/seller/inventory', icon: 'package', roles: ['SHOP_STAFF'] },
     ],
   },
   {
     id: 'marketing',
     items: [
-      { id: 'vouchers', to: '/seller/vouchers', icon: 'ticket', roles: ['SHOP_MANAGER'] },
-      { id: 'reviews', to: '/seller/reviews', icon: 'star', roles: ['SHOP_MANAGER', 'SHOP_SUPPORT'] },
+      { id: 'vouchers', to: '/seller/vouchers', icon: 'ticket', roles: ['SHOP_STAFF'] },
+      { id: 'reviews', to: '/seller/reviews', icon: 'star', roles: ['SHOP_STAFF'] },
     ],
   },
   {
     id: 'finance',
     items: [
-      { id: 'finance', to: '/seller/finance', icon: 'card', roles: ['SHOP_MANAGER', 'SHOP_FINANCE'] },
-      { id: 'reports', to: '/seller/reports', icon: 'receipt', roles: ['SHOP_MANAGER', 'SHOP_FINANCE'] },
+      { id: 'finance', to: '/seller/finance', icon: 'card', roles: [] },
+      { id: 'reports', to: '/seller/reports', icon: 'receipt', roles: [] },
     ],
   },
   {
     id: 'shop',
     items: [
       { id: 'profile', to: '/seller/profile', icon: 'store' },
-      { id: 'settings', to: '/seller/settings', icon: 'settings', roles: ['SHOP_MANAGER'] },
-      { id: 'staff', to: '/seller/staff', icon: 'user', roles: ['SHOP_MANAGER'] },
+      { id: 'settings', to: '/seller/settings', icon: 'settings', roles: [] },
+      { id: 'staff', to: '/seller/staff', icon: 'user', roles: [] },
       { id: 'ownership', to: '/seller/ownership', icon: 'shield', roles: [] },
     ],
   },

@@ -26,6 +26,20 @@ export function createReturn({ shopOrderId, reasonCode, description, evidenceKey
   });
 }
 
+export function uploadReturnEvidence(shopOrderId, file) {
+  const body = new FormData();
+  body.append('file', file);
+  return apiClient.post(`/shop-orders/${encodeURIComponent(shopOrderId)}/return-evidence`, body);
+}
+
+export function getBuyerEvidenceUrl(returnId, index) {
+  return apiClient.get(`/returns/${encodeURIComponent(returnId)}/evidence/${index}/url`);
+}
+
+export function getShopEvidenceUrl(shopId, returnId, index) {
+  return apiClient.get(`/shops/${encodeURIComponent(shopId)}/returns/${encodeURIComponent(returnId)}/evidence/${index}/url`);
+}
+
 export function getMyReturns({ limit = 20, offset = 0 } = {}) {
   return apiClient.get(`/returns?limit=${limit}&offset=${offset}`);
 }

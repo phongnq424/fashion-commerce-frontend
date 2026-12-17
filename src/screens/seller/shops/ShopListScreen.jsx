@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../../../components/common/Button';
+import Dialog from '../../../components/common/Dialog';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
 import StatusBadge from '../../../components/common/StatusBadge';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
+import { leaveShop } from '../../../services/seller/staffService';
 import { formatDateTime, statusTone } from '../../../utils/status';
 import { ShopAvatar } from '../components/SellerLayout';
 import SellerPage from '../components/SellerPage';
@@ -16,8 +19,26 @@ import SellerPage from '../components/SellerPage';
 function ShopListScreen() {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
-  const { shops, shopId, selectShop, onboarding } = useSeller();
+  const { shops, shopId, selectShop, refreshShops, onboarding } = useSeller();
   const canRegister = !onboarding || onboarding.status === 'CANCELLED';
+  const [leaving, setLeaving] = useState(null);
+  const [leaveBusy, setLeaveBusy] = useState(false);
+  const [leaveError, setLeaveError] = useState(false);
+
+  const confirmLeave = async () => {
+    if (!leaving) return;
+    setLeaveBusy(true);
+    setLeaveError(false);
+    try {
+      await leaveShop(leaving.id);
+      await refreshShops();
+      setLeaving(null);
+    } catch {
+      setLeaveError(true);
+    } finally {
+      setLeaveBusy(false);
+    }
+  };
 
   return (
     <SellerPage
@@ -71,6 +92,11 @@ function ShopListScreen() {
               >
                 {shop.id === shopId ? t('seller.shops.current') : t('seller.shops.enter')}
               </Button>
+              {shop.myRoles.includes('SHOP_STAFF') && (
+                <Button variant="outline" fullWidth className="btn--danger-outline" onClick={() => setLeaving(shop)}>
+                  {t('seller.staff.leave')}
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -79,6 +105,18 @@ function ShopListScreen() {
         <Icon name="mail" size={18} />
         <span>{t('seller.shops.invitationsHint')}</span>
       </Link>
+      <Dialog
+        open={Boolean(leaving)}
+        onClose={() => !leaveBusy && setLeaving(null)}
+        title={t('seller.staff.leave')}
+        description={t('seller.staff.leaveText')}
+        footer={<>
+          <Button variant="ghost" disabled={leaveBusy} onClick={() => setLeaving(null)}>{t('common.cancel')}</Button>
+          <Button className="btn--danger" disabled={leaveBusy} onClick={confirmLeave}>{t('seller.staff.leave')}</Button>
+        </>}
+      >
+        {leaveError && <p className="seller-note seller-note--warning">{t('account.actionError')}</p>}
+      </Dialog>
     </SellerPage>
   );
 }

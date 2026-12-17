@@ -2,26 +2,24 @@ import { useState } from 'react';
 import Icon from '../../../../components/common/Icon';
 import { useLanguage } from '../../../../hooks/useLanguage';
 
-const URL = /^(https?:\/\/|\/)\S+$/i;
-
 /**
  * Quản lý ảnh sản phẩm: lưới ảnh (ảnh chính có nhãn), nút ★ đặt ảnh chính, ← → đổi thứ tự, ✕ xoá,
- * ô dán link ảnh để thêm (backend chưa có API upload -> gửi URL trong storageKey). Tối đa 30 ảnh.
+ * Chọn ảnh JPG/PNG để tải qua backend. Tối đa 30 ảnh.
  * - images: [{ id, url, primary }]
- * - onAdd(url), onRemove(id), onPrimary(id), onMove(id, -1 | 1)   - busy: đang lưu
+ * - onAdd(file), onRemove(id), onPrimary(id), onMove(id, -1 | 1)   - busy: đang lưu
  */
 function ImageListEditor({ images, onAdd, onRemove, onPrimary, onMove, busy, error }) {
   const { t } = useLanguage();
-  const [draft, setDraft] = useState('');
   const [draftError, setDraftError] = useState('');
 
-  const add = () => {
-    const url = draft.trim();
-    if (!URL.test(url)) return setDraftError(t('seller.errors.url'));
-    if (images.some((img) => img.url === url)) return setDraft('');
+  const add = (file) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size === 0 || file.size > 5 * 1024 * 1024) {
+      setDraftError(t('seller.productForm.imageFileInvalid'));
+      return;
+    }
     setDraftError('');
-    setDraft('');
-    onAdd(url);
+    onAdd(file);
   };
 
   return (
@@ -59,23 +57,13 @@ function ImageListEditor({ images, onAdd, onRemove, onPrimary, onMove, busy, err
       {images.length < 30 && (
         <div className="image-urls__add">
           <input
-            type="url"
+            type="file"
             className="field__input"
-            value={draft}
-            placeholder="https://..."
-            aria-label={t('seller.productForm.imageUrl')}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                add();
-              }
-            }}
+            accept="image/jpeg,image/png"
+            disabled={busy}
+            aria-label={t('seller.productForm.addImage')}
+            onChange={(e) => { add(e.target.files?.[0]); e.target.value = ''; }}
           />
-          <button type="button" className="btn btn--outline btn--md" disabled={busy} onClick={add}>
-            <Icon name="plus" size={18} />
-            {t('seller.productForm.addImage')}
-          </button>
         </div>
       )}
       {draftError || error ? (

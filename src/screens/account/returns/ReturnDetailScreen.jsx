@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Button from '../../../components/common/Button';
+import PrivateEvidence from '../../../components/common/PrivateEvidence';
 import Dialog from '../../../components/common/Dialog';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
@@ -9,7 +10,7 @@ import Select from '../../../components/common/Select';
 import StatusBadge from '../../../components/common/StatusBadge';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
-import { cancelReturn, dispatchReturn, getMyReturn, RETURN_CARRIERS, RETURN_STEPS } from '../../../services/returnService';
+import { cancelReturn, dispatchReturn, getMyReturn, getBuyerEvidenceUrl, RETURN_CARRIERS, RETURN_STEPS } from '../../../services/returnService';
 import { formatPrice } from '../../../utils/format';
 import { formatDateTime, statusTone } from '../../../utils/status';
 import AccountLayout from '../components/AccountLayout';
@@ -234,11 +235,10 @@ function ReturnDetailScreen({ onNotify }) {
             </dl>
             {data.evidenceKeys?.length > 0 && (
               <ul className="image-urls return-evidence">
-                {data.evidenceKeys.map((url) => (
-                  <li key={url} className="image-urls__item">
-                    <a href={url} target="_blank" rel="noreferrer">
-                      <img src={url} alt={t('returns.evidence')} />
-                    </a>
+                {data.evidenceKeys.map((key, index) => (
+                  <li key={key} className="image-urls__item">
+                    <PrivateEvidence evidenceKey={key} label={t('returns.evidence')}
+                      loadUrl={() => getBuyerEvidenceUrl(data.id, index)} />
                   </li>
                 ))}
               </ul>

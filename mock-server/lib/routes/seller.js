@@ -185,14 +185,10 @@ function period(query) {
 
 // ---------------------------------------------------------------- nhân viên
 const ASSIGNABLE = [
-  { code: 'SHOP_MANAGER', name: 'Quản lý shop', description: 'Quản lý sản phẩm, đơn hàng, voucher, báo cáo' },
-  { code: 'SHOP_CATALOG', name: 'Nhân viên sản phẩm', description: 'Thêm, sửa sản phẩm và xem tồn kho' },
-  { code: 'SHOP_ORDERS', name: 'Nhân viên đơn hàng', description: 'Xử lý, giao đơn' },
-  { code: 'SHOP_SUPPORT', name: 'Nhân viên CSKH', description: 'Trả hàng và trả lời đánh giá' },
-  { code: 'SHOP_FINANCE', name: 'Nhân viên tài chính', description: 'Xem doanh số và báo cáo tài chính' },
+  { code: 'SHOP_STAFF', name: 'Nhân viên shop', description: 'Vận hành sản phẩm, tồn kho, đơn hàng và hỗ trợ khách' },
 ];
 const validRoles = (roles) => {
-  if (!roles?.length || roles.some((r) => !ASSIGNABLE.some((a) => a.code === r))) bad('SHOP_ROLE_INVALID');
+  if (roles?.length !== 1 || roles[0] !== 'SHOP_STAFF') bad('SHOP_ROLE_INVALID');
 };
 const transferView = (db, t) => ({ ...clone(t), shopName: db.shops.find((s) => s.id === t.shopId)?.name ?? null });
 const expire = (t) => {
@@ -395,7 +391,7 @@ export const sellerRoutes = [
     const target = shop.members.find((m) => m.userId === ctx.body.newOwnerUserId && m.status === 'ACTIVE');
     if (!target || target.userId === me.id) bad('OWNERSHIP_TARGET_INVALID');
     if (ctx.db.transfers.some((t) => t.shopId === shop.id && expire(t).status === 'PENDING')) conflict('OWNERSHIP_TRANSFER_PENDING');
-    const t = { id: uuid(), shopId: shop.id, fromOwnerUserId: me.id, toUserId: target.userId, keepPreviousOwnerAsManager: Boolean(ctx.body.keepPreviousOwnerAsManager), status: 'PENDING', expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(), decidedAt: null, createdAt: now() };
+    const t = { id: uuid(), shopId: shop.id, fromOwnerUserId: me.id, toUserId: target.userId, keepPreviousOwnerAsStaff: Boolean(ctx.body.keepPreviousOwnerAsStaff), status: 'PENDING', expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(), decidedAt: null, createdAt: now() };
     ctx.db.transfers.unshift(t);
     pushNotification(ctx.db, target.userId, 'SHOP_OWNERSHIP_TRANSFER', 'Đề nghị nhận quyền sở hữu shop', `Bạn được đề nghị trở thành chủ ${shop.name}.`, { transferId: t.id });
     return transferView(ctx.db, t);
@@ -419,7 +415,7 @@ export const sellerRoutes = [
     shop.members.find((m) => m.userId === me.id).roles = ['SHOP_OWNER'];
     const old = shop.members.find((m) => m.userId === previous);
     if (old) {
-      if (t.keepPreviousOwnerAsManager) old.roles = ['SHOP_MANAGER'];
+      if (t.keepPreviousOwnerAsStaff) old.roles = ['SHOP_STAFF'];
       else shop.members = shop.members.filter((m) => m.userId !== previous);
     }
     Object.assign(t, { status: 'ACCEPTED', decidedAt: now() });

@@ -42,14 +42,24 @@ function AdminLoginScreen() {
     try {
       const loggedIn = await login({ identifier: form.email, password: form.password, remember: false });
       if (!isPlatformStaff(loggedIn)) {
-        await logout();
-        setFormError(t('admin.login.errors.denied'));
+        try {
+          await logout();
+        } catch {
+          // The account is already denied access even if session revocation fails.
+        }
+        setFormError(t('admin.login.errors.deniedWithRoles', {
+          email: loggedIn.email ?? form.email,
+          roles: (loggedIn.roles ?? []).join(', ') || '—',
+        }));
         return;
       }
       navigate(target, { replace: true });
     } catch (error) {
       const key = { NETWORK_ERROR: 'market.errors.NETWORK_ERROR', BACKEND_UNREACHABLE: 'market.errors.BACKEND_UNREACHABLE', AUTH_INVALID_CREDENTIALS: 'admin.login.errors.invalid', AUTH_ACCOUNT_SUSPENDED: 'market.errors.AUTH_ACCOUNT_SUSPENDED' }[error?.code];
-      setFormError(t(key ?? (error?.status >= 500 ? 'auth.errors.server' : 'admin.login.errors.invalid')));
+      if (key) setFormError(t(key));
+      else if (error?.status === 403) setFormError(t('admin.login.errors.unexpected', { code: error?.code ?? 403 }));
+      else if (error?.status >= 500) setFormError(t('auth.errors.server'));
+      else setFormError(t('admin.login.errors.unexpected', { code: error?.code ?? error?.status ?? 'UNKNOWN' }));
     } finally {
       setLoading(false);
     }
