@@ -3,12 +3,6 @@ import { apiClient } from './apiClient';
 const PAGE_SIZE = 5;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function uploadReviewImage(orderItemId, file) {
-  const body = new FormData();
-  body.append('file', file);
-  return apiClient.post(`/order-items/${encodeURIComponent(orderItemId)}/review-images`, body);
-}
-
 const toView = (review) => ({
   id: review.id,
   name: review.buyerDisplayName || '—',

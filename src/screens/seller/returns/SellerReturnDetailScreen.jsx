@@ -13,6 +13,8 @@ import { getShopEvidenceUrl, RETURN_STEPS } from '../../../services/returnServic
 import { decideReturn, getShopReturn, manualCodRefund, receiveReturn } from '../../../services/seller/sellerReturnService';
 import { formatPrice } from '../../../utils/format';
 import { formatDateTime, statusTone } from '../../../utils/status';
+import BankAccountForm, { BankAccountLine } from '../../../components/BankAccountForm/BankAccountForm';
+import { getReturnRefundAccount } from '../../../services/bankAccountService';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 
@@ -23,6 +25,7 @@ const ERROR_KEYS = {
   RETURN_ALREADY_REFUNDED: 'seller.returns.errors.alreadyRefunded',
   COD_REFUND_PAYMENT_NOT_COLLECTED: 'seller.returns.errors.codNotCollected',
   REFUND_AMOUNT_MISMATCH: 'seller.returns.errors.amount',
+  REFUND_BANK_ACCOUNT_NOT_VERIFIED: 'bank.refund.notVerified',
   RETURN_REJECTION_NOTE_REQUIRED: 'seller.returns.errors.rejectNote',
 };
 
@@ -34,10 +37,16 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [refund, setRefund] = useState({ amount: '', reference: '', note: '' });
+  const [buyerAccount, setBuyerAccount] = useState(null); // tài khoản người mua nhận hoàn tiền COD
 
   const load = useCallback(async () => {
     try {
       const item = await getShopReturn(shopId, returnId);
+      // Chỉ cần khi sắp ghi nhận hoàn tiền tay cho đơn COD; không có quyền -> bỏ qua
+      const account = item.status === 'RECEIVED' && item.paymentMethod === 'COD'
+        ? await getReturnRefundAccount(shopId, returnId).catch(() => null)
+        : null;
+      setBuyerAccount(account);
       setData(item);
       setRefund({ amount: String(item.requestedRefundMinor), reference: '', note: '' });
       setStatus('success');
@@ -146,7 +155,18 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
             <Icon name="card" size={18} />
             {t('seller.returns.panel.refundTitle')}
           </h2>
-          {codCollected ? (
+          <p><strong>{t('bank.refund.title')}</strong></p>
+          {buyerAccount ? (
+            <BankAccountForm account={buyerAccount} canEdit={false} compact />
+          ) : (
+            <p className="account-muted">{t('bank.refund.missing')}</p>
+          )}
+          {codCollected && buyerAccount?.status !== 'VERIFIED' ? (
+            <p className="seller-note seller-note--warning">
+              <Icon name="alert" size={18} />
+              <span>{t('bank.refund.notVerified')}</span>
+            </p>
+          ) : codCollected ? (
             <>
               <p className="account-muted">{t('seller.returns.panel.refundText')}</p>
               <div className="seller-form__row seller-form__row--3">
@@ -260,6 +280,12 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
                     <dt>{t('seller.returns.panel.reference')}</dt>
                     <dd>{data.refund.reference}</dd>
                   </div>
+                  {data.refund.accountNumber && (
+                    <div>
+                      <dt>{t('bank.refund.paidTo')}</dt>
+                      <dd><BankAccountLine {...data.refund} full /></dd>
+                    </div>
+                  )}
                 </>
               )}
             </dl>

@@ -13,6 +13,7 @@ import AdminOrderListScreen from './screens/orders/AdminOrderListScreen';
 import AdminOrderDetailScreen from './screens/orders/AdminOrderDetailScreen';
 import AdminReviewsScreen from './screens/reviews/AdminReviewsScreen';
 import PayoutScreen from './screens/payouts/PayoutScreen';
+import BankAccountScreen from './screens/bankAccounts/BankAccountScreen';
 import UserListScreen from './screens/users/UserListScreen';
 import RoleListScreen from './screens/roles/RoleListScreen';
 import ShipmentListScreen from './screens/shipping/ShipmentListScreen';
@@ -31,6 +32,7 @@ import SettlementScreen from './screens/settlements/SettlementScreen';
  *   /orders(/:id)          tra cứu đơn để hỗ trợ khách — GET /admin/orders
  *   /reviews               ẩn / khôi phục đánh giá    — /admin/reviews
  *   /payouts               duyệt rút tiền của shop     — /admin/finance/payouts
+ *   /bank-accounts         xác minh tài khoản ngân hàng nhận tiền — /admin/finance/bank-accounts
  *   /shipping(/:id)        vận đơn: mô phỏng (MOCK/MANUAL), đồng bộ GHN Staging — /admin/shipping/shipments
  *   /shipping-disputes     báo cáo sai lệch vận chuyển của shop — /admin/shipping/disputes
  *   /cod                   thu hộ COD: vận hành ghi nhận thu, tài chính đối soát — /admin/cod-collections
@@ -56,6 +58,7 @@ function AdminApp() {
           <Route path="orders/:orderId" element={<AdminOrderDetailScreen />} />
           <Route path="reviews" element={<AdminReviewsScreen onNotify={notify} />} />
           <Route path="payouts" element={<PayoutScreen onNotify={notify} />} />
+          <Route path="bank-accounts" element={<BankAccountScreen onNotify={notify} />} />
           <Route path="shipping" element={<ShipmentListScreen />} />
           <Route path="shipping/:shipmentId" element={<ShipmentDetailScreen onNotify={notify} />} />
           <Route path="shipping-disputes" element={<ShippingDisputeScreen onNotify={notify} />} />

@@ -10,6 +10,6 @@ export const STORAGE_KEYS = {
   myReviews: 'fc-my-reviews', // đánh giá đã gửi (orderItemId -> review) để hiện nút "Sửa đánh giá"
   sellerShop: 'fc-seller-shop', // shop đang chọn trong Kênh người bán
   onboardingDraft: 'fc-onboarding-draft', // + .<user>.<hồ sơ>.<bước>: nội dung form đăng ký bán hàng đang điền dở (chưa lưu)
-  avatarPrefix: 'fc-avatar:', // + id tài khoản -> ảnh đại diện (data URL), backend chưa có trường avatar
+  avatarPrefix: 'fc-avatar:', // Chỉ để chuyển/xóa ảnh cũ; ảnh mới lưu Cloudinary qua backend.
   seenStories: 'fc-seen-stories', // danh mục đã xem tin nổi bật (viền vòng tròn chuyển xám)
 };

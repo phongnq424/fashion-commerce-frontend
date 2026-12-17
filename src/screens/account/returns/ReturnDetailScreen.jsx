@@ -13,6 +13,7 @@ import { useLanguage } from '../../../hooks/useLanguage';
 import { cancelReturn, dispatchReturn, getMyReturn, getBuyerEvidenceUrl, RETURN_CARRIERS, RETURN_STEPS } from '../../../services/returnService';
 import { formatPrice } from '../../../utils/format';
 import { formatDateTime, statusTone } from '../../../utils/status';
+import { BankAccountLine } from '../../../components/BankAccountForm/BankAccountForm';
 import AccountLayout from '../components/AccountLayout';
 
 const ERROR_KEYS = {
@@ -271,6 +272,12 @@ function ReturnDetailScreen({ onNotify }) {
                     <div>
                       <dt>{t('returns.refundedAt')}</dt>
                       <dd>{formatDateTime(data.refund.processedAt, language)}</dd>
+                    </div>
+                  )}
+                  {data.refund.accountNumber && (
+                    <div>
+                      <dt>{t('bank.refund.paidTo')}</dt>
+                      <dd><BankAccountLine {...data.refund} /></dd>
                     </div>
                   )}
                 </>

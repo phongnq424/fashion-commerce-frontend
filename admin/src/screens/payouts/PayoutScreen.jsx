@@ -4,6 +4,7 @@ import { useLanguage } from '@shared/hooks/useLanguage';
 import { approvePayout, getPayouts, markPayoutPaid, PAYOUT_STATUSES, rejectPayout } from '../../services/platformService';
 import { formatPrice } from '@shared/utils/format';
 import { formatDateTime, statusTone } from '@shared/utils/status';
+import { BankAccountLine } from '@shared/components/BankAccountForm/BankAccountForm';
 import AdminPage from '../components/AdminPage';
 import { ListState, Pager, ReasonDialog, StatusTabs, useErrorText } from '../components/AdminParts';
 import { useAdminList } from '../components/useAdminList';
@@ -55,7 +56,11 @@ function PayoutScreen({ onNotify }) {
                 {list.items.map((p) => (
                   <tr key={p.id}>
                     <td><strong>{p.payoutNumber}</strong>{p.paymentReference && <span className="cell-sub">{p.paymentReference}</span>}</td>
-                    <td><code className="sku">{String(p.shopId).slice(0, 8)}</code></td>
+                    <td>
+                      <code className="sku">{String(p.shopId).slice(0, 8)}</code>
+                      {/* Tài khoản nhận (chụp lúc shop tạo yêu cầu) — chuyển khoản đúng vào đây */}
+                      <BankAccountLine {...p} full />
+                    </td>
                     <td className="num">{formatPrice(p.amountMinor, language)}</td>
                     <td><StatusBadge tone={statusTone(p.status)}>{t(`market.payoutStatus.${p.status}`, { defaultValue: p.status })}</StatusBadge></td>
                     <td>{p.sellerNote || '—'}{p.decisionNote && <span className="cell-sub">{p.decisionNote}</span>}</td>
@@ -83,7 +88,9 @@ function PayoutScreen({ onNotify }) {
       <ReasonDialog
         open={target !== null}
         title={target ? `${t(`market.admin.payouts.actions.${target.action}`)} — ${target.payout.payoutNumber}` : ''}
-        description={target ? formatPrice(target.payout.amountMinor, language) : ''}
+        description={target ? [formatPrice(target.payout.amountMinor, language),
+          target.payout.accountNumber && `${t('bank.shop.payTo')}: ${target.payout.bankName || target.payout.bankCode} ${target.payout.accountNumber} · ${target.payout.accountHolder}`]
+          .filter(Boolean).join(' — ') : ''}
         confirmLabel={target ? t(`market.admin.payouts.actions.${target.action}`) : ''}
         danger={target?.action === 'reject'}
         requireReason={target?.action !== 'paid'}

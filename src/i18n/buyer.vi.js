@@ -54,7 +54,7 @@ const buyerVi = {
         change: 'Đổi ảnh đại diện',
         upload: 'Tải ảnh lên',
         remove: 'Xoá ảnh',
-        hint: 'Chọn ảnh JPG, PNG hoặc WEBP từ máy (tối đa 10MB). Ảnh được cắt vuông tự động.',
+        hint: 'Chọn ảnh JPG, PNG hoặc WEBP (tối đa 10MB). Ảnh được cắt vuông và lưu vào tài khoản để dùng trên các thiết bị.',
         saved: 'Đã cập nhật ảnh đại diện.',
         removed: 'Đã xoá ảnh đại diện.',
         saving: 'Đang xử lý ảnh…',

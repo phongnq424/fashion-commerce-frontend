@@ -30,6 +30,7 @@ const TONES = {
   REQUESTED: 'warning',
   APPROVED: 'info',
   REJECTED: 'danger',
+  VERIFIED: 'success',
   RETURNING: 'info',
   RECEIVED: 'info',
   REFUNDED: 'success',

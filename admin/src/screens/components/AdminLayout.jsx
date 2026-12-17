@@ -4,7 +4,7 @@ import Icon from '@shared/components/common/Icon';
 import Logo from '@shared/components/layout/Logo';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useLanguage } from '@shared/hooks/useLanguage';
-import { getCodCollections, getModerationCases, getOnboardingQueue, getPayouts, getShippingDisputes, isPlatformStaff } from '../../services/platformService';
+import { getBankAccounts, getCodCollections, getModerationCases, getOnboardingQueue, getPayouts, getShippingDisputes, isPlatformStaff } from '../../services/platformService';
 import '@shared/screens/account/AccountScreens.css';
 import '../AdminScreens.css';
 
@@ -36,6 +36,7 @@ const NAV_GROUPS = [
       { id: 'cod', to: '/cod', icon: 'wallet', badge: 'cod' },
       { id: 'settlements', to: '/settlements', icon: 'card' },
       { id: 'payouts', to: '/payouts', icon: 'card', badge: 'payouts' },
+      { id: 'bankAccounts', to: '/bank-accounts', icon: 'shield', badge: 'bankAccounts' },
     ],
   },
   {
@@ -76,10 +77,11 @@ function AdminShell() {
           count(getPayouts({ status: 'REQUESTED', limit: 50 })),
           count(getShippingDisputes({ status: 'OPEN', limit: 50 })),
           count(getCodCollections({ status: 'COLLECTED', limit: 50 })),
+          count(getBankAccounts({ status: 'PENDING', limit: 50 })),
         ]),
       };
     }
-    badgeRequest.current.promise.then(([onboardings, cases, payouts, disputes, cod]) => active && setBadges({ onboardings, cases, payouts, disputes, cod }));
+    badgeRequest.current.promise.then(([onboardings, cases, payouts, disputes, cod, bankAccounts]) => active && setBadges({ onboardings, cases, payouts, disputes, cod, bankAccounts }));
     return () => {
       active = false;
     };

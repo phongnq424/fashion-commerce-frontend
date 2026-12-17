@@ -1,0 +1,61 @@
+.bank-account {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.bank-account__current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 8px);
+}
+
+.bank-account__lines {
+  flex: 1 1 220px;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.bank-account__bank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.bank-account__number {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.bank-account__holder {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.bank-account__note {
+  margin: 0;
+}
+
+.bank-account__form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 520px;
+}
+
+.bank-account__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.bank-account-line {
+  display: block;
+  font-size: 0.875em;
+  color: var(--color-text-muted, inherit);
+}

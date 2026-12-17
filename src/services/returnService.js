@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient';
+import { compressImage } from '../utils/imageFile';
 
 // =====================================================================
 // TRẢ HÀNG / HOÀN TIỀN (người mua) — API thật
@@ -26,10 +27,18 @@ export function createReturn({ shopOrderId, reasonCode, description, evidenceKey
   });
 }
 
-export function uploadReturnEvidence(shopOrderId, file) {
+/**
+ * Tải 1 ảnh minh chứng trả hàng lên Backend (lưu riêng tư trên Cloudinary của hệ thống).
+ * POST /shop-orders/{shopOrderId}/return-evidence (multipart, field "file") -> { storageKey, url: null }
+ * Trả về { key, url }: key (cld:private:...) gửi vào evidenceKeys. Ảnh riêng tư nên Backend không trả link xem;
+ * sau khi gửi yêu cầu, xem ảnh qua getBuyerEvidenceUrl / getShopEvidenceUrl.
+ */
+export async function uploadReturnEvidence(shopOrderId, file) {
+  const blob = await compressImage(file); // JPEG, cạnh dài ≤ 1600px -> hợp giới hạn 5MB của Backend
   const body = new FormData();
-  body.append('file', file);
-  return apiClient.post(`/shop-orders/${encodeURIComponent(shopOrderId)}/return-evidence`, body);
+  body.append('file', blob, 'evidence.jpg');
+  const media = await apiClient.post(`/shop-orders/${encodeURIComponent(shopOrderId)}/return-evidence`, body);
+  return { key: media.storageKey, url: media.url ?? null };
 }
 
 export function getBuyerEvidenceUrl(returnId, index) {

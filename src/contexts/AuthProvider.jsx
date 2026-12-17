@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthContext } from './AuthContext';
 import * as authService from '../services/authService';
-import { AUTH_SESSION_CHANGED_EVENT, readAuthSession } from '../services/authSession';
+import { AUTH_SESSION_CHANGED_EVENT, readAuthSession, storeSessionUser } from '../services/authSession';
 import * as avatarService from '../services/avatarService';
 
 /**
@@ -13,19 +13,30 @@ import * as avatarService from '../services/avatarService';
  *   login / register (gửi OTP) / verifyRegistration (nhập OTP) / resendOtp / logout
  *   updateProfile({ displayName, email, phone, currentPassword }) / changePassword({ currentPassword, newPassword })
  *   avatarUrl            ảnh đại diện (null = hiện chữ cái đầu) | changeAvatar(file) | removeAvatar()
- *                        (tạm lưu trên trình duyệt — xem services/avatarService.js)
+ *                        (lưu Cloudinary qua backend; URL lấy từ hồ sơ tài khoản)
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => readAuthSession()?.user ?? null);
   const [isAuthLoading, setIsAuthLoading] = useState(() => Boolean(readAuthSession()));
   const [authView, setAuthView] = useState(null);
   const userKey = user ? (user.id ?? user.email ?? null) : null;
-  const [avatar, setAvatar] = useState({ userKey: null, url: null });
-  // Đổi tài khoản -> đọc ảnh đại diện của tài khoản đó
-  const avatarUrl = useMemo(
-    () => (avatar.userKey === userKey ? avatar.url : avatarService.readAvatar(userKey)),
-    [avatar, userKey],
-  );
+  const avatarUrl = user?.avatarUrl ?? null;
+  const avatarMigrations = useRef(new Set());
+  const applyAvatar = useCallback((ownerId, avatar) => {
+    const session = readAuthSession();
+    if (session?.user?.id !== ownerId) return;
+    storeSessionUser({ ...session.user, ...avatar });
+    setUser((current) => current?.id === ownerId ? { ...current, ...avatar } : current);
+  }, []);
+
+  useEffect(() => {
+    if (isAuthLoading || !userKey || avatarMigrations.current.has(userKey)) return;
+    avatarMigrations.current.add(userKey);
+    if (user?.avatarKey) { avatarService.clearLegacyAvatar(userKey); return; }
+    avatarService.migrateLegacyAvatar(userKey)
+      .then((avatar) => { if (avatar) applyAvatar(userKey, avatar); })
+      .catch(() => { console.warn('Không chuyển được avatar cũ; bạn có thể tải lại ảnh trong hồ sơ.'); });
+  }, [isAuthLoading, userKey, user?.avatarKey, applyAvatar]);
 
   useEffect(() => {
     let active = true;
@@ -112,18 +123,20 @@ export function AuthProvider({ children }) {
   const changeAvatar = useCallback(
     async (file) => {
       if (!userKey) return null;
-      const url = await avatarService.saveAvatar(userKey, file);
-      setAvatar({ userKey, url });
-      return url;
+      const avatar = await avatarService.saveAvatar(file);
+      avatarService.clearLegacyAvatar(userKey);
+      applyAvatar(userKey, avatar);
+      return avatar.avatarUrl;
     },
-    [userKey],
+    [userKey, applyAvatar],
   );
 
-  const removeAvatar = useCallback(() => {
+  const removeAvatar = useCallback(async () => {
     if (!userKey) return;
-    avatarService.removeAvatar(userKey);
-    setAvatar({ userKey, url: null });
-  }, [userKey]);
+    const avatar = await avatarService.removeAvatar();
+    avatarService.clearLegacyAvatar(userKey);
+    applyAvatar(userKey, avatar);
+  }, [userKey, applyAvatar]);
 
   const value = useMemo(
     () => ({

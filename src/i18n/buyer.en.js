@@ -42,7 +42,7 @@ const buyerEn = {
         change: 'Change profile photo',
         upload: 'Upload photo',
         remove: 'Remove photo',
-        hint: 'Choose a JPG, PNG or WEBP image from your device (up to 10MB). It is cropped to a square automatically.',
+        hint: 'Choose a JPG, PNG or WEBP image (up to 10MB). It is cropped to a square and saved to your account across devices.',
         saved: 'Profile photo updated.',
         removed: 'Profile photo removed.',
         saving: 'Processing photo…',

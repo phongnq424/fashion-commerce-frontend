@@ -23,6 +23,11 @@ import AccountLayout from '../components/AccountLayout';
  * Sửa hồ sơ / đổi mật khẩu / phiên đăng nhập: trang /account/security (PATCH /users/me, POST /users/me/password...).
  */
 const AVATAR_ERRORS = ['IMAGE_TYPE', 'IMAGE_TOO_LARGE', 'IMAGE_UNREADABLE'];
+const avatarErrorCode = (error) => ({
+  IMAGE_SIZE_INVALID: 'IMAGE_TOO_LARGE',
+  IMAGE_FORMAT_INVALID: 'IMAGE_TYPE',
+  MEDIA_STORAGE_UNAVAILABLE: 'UPLOAD_NOT_CONFIGURED',
+}[error?.code] ?? (AVATAR_ERRORS.includes(error?.code) ? error.code : 'UPLOAD_FAILED'));
 
 function ProfileScreen({ onNotify }) {
   const { t, language } = useLanguage();
@@ -41,16 +46,23 @@ function ProfileScreen({ onNotify }) {
       await changeAvatar(file);
       onNotify?.('success', t('account.profile.avatar.saved'));
     } catch (error) {
-      setAvatarError(t(`imageUpload.errors.${AVATAR_ERRORS.includes(error?.code) ? error.code : 'IMAGE_UNREADABLE'}`));
+      setAvatarError(t(`imageUpload.errors.${avatarErrorCode(error)}`));
     } finally {
       setAvatarBusy(false);
     }
   };
 
-  const handleAvatarRemove = () => {
-    removeAvatar();
+  const handleAvatarRemove = async () => {
     setAvatarError('');
-    onNotify?.('info', t('account.profile.avatar.removed'));
+    setAvatarBusy(true);
+    try {
+      await removeAvatar();
+      onNotify?.('info', t('account.profile.avatar.removed'));
+    } catch (error) {
+      setAvatarError(t(`imageUpload.errors.${avatarErrorCode(error)}`));
+    } finally {
+      setAvatarBusy(false);
+    }
   };
   const { unreadCount } = useNotifications();
   const { count: wishlistCount } = useWishlist();

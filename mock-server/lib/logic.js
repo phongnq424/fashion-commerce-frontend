@@ -187,6 +187,25 @@ export function paymentView(db, order) {
 }
 
 // OrderResponse
+// Hạn trả hàng CHỐT theo từng shop order (giống BE: claim_deadline_at ghi 1 lần khi giao).
+// BE giả: tính lần đầu từ lúc giao (hoặc hoàn thành) + số ngày trả hàng của shop lúc đó rồi lưu lại.
+export function claimDeadline(db, so) {
+  if (so.claimDeadlineAt) return so.claimDeadlineAt;
+  const base = so.shipment?.deliveredAt ?? (['COMPLETED', 'RETURNED'].includes(so.status) ? so.completedAt ?? so.updatedAt : null);
+  if (!base) return null;
+  const days = db.shops.find((s) => s.id === so.shopId)?.settings?.returnWindowDays ?? 7;
+  so.claimDeadlineAt = new Date(Date.parse(base) + days * 86400000).toISOString();
+  return so.claimDeadlineAt;
+}
+
+// Còn tạo được yêu cầu trả hàng: đã giao, còn hạn, chưa có yêu cầu trả hàng đang mở (BE giả chỉ cho 1 yêu cầu / đơn)
+export function returnable(db, so) {
+  const deadline = claimDeadline(db, so);
+  return ['DELIVERED', 'COMPLETED', 'RETURNED'].includes(so.status) && !so.buyerReceivedConfirmedAt
+    && Boolean(deadline) && Date.now() < Date.parse(deadline)
+    && !(db.returns ?? []).some((r) => r.shopOrderId === so.id && !['CANCELLED', 'REJECTED'].includes(r.status));
+}
+
 export function orderResponse(db, order) {
   const shops = db.shopOrders.filter((so) => so.orderId === order.id);
   return {
@@ -216,6 +235,8 @@ export function orderResponse(db, order) {
       totalMinor: so.totalMinor,
       items: so.items.map(orderItemView),
       shipment: so.shipment ? clone(so.shipment) : null,
+      returnDeadlineAt: so.buyerReceivedConfirmedAt ? null : claimDeadline(db, so),
+      returnable: returnable(db, so),
     })),
     appliedVouchers: clone(order.appliedVouchers ?? []),
     payment: paymentView(db, order),

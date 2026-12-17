@@ -7,16 +7,19 @@ import Textarea from '../../../components/common/Textarea';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { getMyOrder } from '../../../services/myOrderService';
-import { createReturn, RETURN_REASONS } from '../../../services/returnService';
+import { createReturn, RETURN_REASONS, uploadReturnEvidence } from '../../../services/returnService';
 import { formatPrice } from '../../../utils/format';
 import { formatOptions } from '../../../utils/status';
 import AccountLayout from '../components/AccountLayout';
 import ImageUploadField from '../../../components/ImageUploadField/ImageUploadField';
+import BankAccountForm from '../../../components/BankAccountForm/BankAccountForm';
+import { getMyBankAccount, saveMyBankAccount } from '../../../services/bankAccountService';
 
 const ERROR_KEYS = {
   RETURN_NOT_ELIGIBLE: 'returns.errors.notEligible',
   RETURN_ITEM_INVALID: 'returns.errors.itemInvalid',
   RETURN_QUANTITY_EXCEEDED: 'returns.errors.quantity',
+  RETURN_REFUND_ACCOUNT_REQUIRED: 'bank.buyer.required',
 };
 
 /**
@@ -45,6 +48,7 @@ function ReturnRequestScreen({ onNotify }) {
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [bankAccount, setBankAccount] = useState(null); // tài khoản nhận hoàn tiền (chỉ đơn COD)
 
   useEffect(() => {
     if (!user || !orderId) {
@@ -53,10 +57,14 @@ function ReturnRequestScreen({ onNotify }) {
     }
     let active = true;
     getMyOrder(orderId)
-      .then((order) => {
+      .then(async (order) => {
         if (!active) return;
         const found = order.shops?.find((shop) => shop.id === shopOrderId);
-        setShopOrder(found ? { ...found, orderNumber: order.orderNumber, orderId: order.id } : null);
+        // Đơn COD hoàn tiền bằng chuyển khoản -> cần tài khoản nhận hoàn tiền của người mua
+        const account = found && order.paymentMethod === 'COD' ? await getMyBankAccount() : null;
+        if (!active) return;
+        setBankAccount(account);
+        setShopOrder(found ? { ...found, orderNumber: order.orderNumber, orderId: order.id, paymentMethod: order.paymentMethod } : null);
         setStatus(found ? 'success' : 'notFound');
       })
       .catch(() => active && setStatus('error'));
@@ -72,6 +80,12 @@ function ReturnRequestScreen({ onNotify }) {
     return one.length ? one : items;
   }, [shopOrder, orderItemId]);
   const returnQuantity = selected.reduce((sum, item) => sum + item.quantity, 0);
+  const isCod = shopOrder?.paymentMethod === 'COD';
+  const needsBankAccount = isCod && (!bankAccount || bankAccount.status === 'REJECTED');
+  const saveBankAccount = async (value) => {
+    setBankAccount(await saveMyBankAccount(value));
+    setError('');
+  };
   const refundEstimate = selected.reduce((sum, item) => sum + item.lineTotalMinor, 0);
 
   const handleSubmit = async (event) => {
@@ -80,6 +94,7 @@ function ReturnRequestScreen({ onNotify }) {
     if (!reasonCode) return setError(t('returns.errors.noReason'));
     if (reasonCode === 'OTHER' && !description.trim()) return setError(t('returns.errors.noDescription'));
     if (uploading) return setError(t('returns.uploading'));
+    if (needsBankAccount) return setError(t('bank.buyer.required'));
     setError('');
     setSubmitting(true);
     try {
@@ -116,7 +131,19 @@ function ReturnRequestScreen({ onNotify }) {
         </div>
       )}
 
-      {status === 'success' && (
+      {/* Vào thẳng bằng link nhưng đơn đã hết hạn / đã xác nhận nhận hàng / đã trả hết */}
+      {status === 'success' && shopOrder.returnable === false && (
+        <div className="account-card">
+          <EmptyState
+            icon="clock"
+            title={t('returnDeadline.closed')}
+            text={t('returnDeadline.notReturnable')}
+            action={<Button as={Link} to={`/account/orders/${orderId}`} variant="outline">{t('orderDetail.backToList')}</Button>}
+          />
+        </div>
+      )}
+
+      {status === 'success' && shopOrder.returnable !== false && (
         <form className="return-form" onSubmit={handleSubmit} noValidate>
           <div className="return-form__main">
             <section className="account-card">
@@ -191,8 +218,20 @@ function ReturnRequestScreen({ onNotify }) {
                 onChange={setEvidence}
                 max={8}
                 onBusyChange={setUploading}
+                upload={(file) => uploadReturnEvidence(shopOrderId, file)}
               />
             </section>
+
+            {isCod && (
+              <section className="account-card">
+                <h2 className="account-card__title return-form__step">
+                  <span className="return-form__num">4</span>
+                  {t('bank.buyer.title')}
+                </h2>
+                <p className="account-muted">{t('bank.buyer.hint')}</p>
+                <BankAccountForm account={bankAccount} onSave={saveBankAccount} />
+              </section>
+            )}
           </div>
 
           <aside className="return-form__side">
@@ -218,7 +257,7 @@ function ReturnRequestScreen({ onNotify }) {
                   {error}
                 </p>
               )}
-              <Button type="submit" fullWidth disabled={submitting || uploading || selected.length === 0}>
+              <Button type="submit" fullWidth disabled={submitting || uploading || selected.length === 0 || needsBankAccount}>
                 {submitting ? t('common.saving') : uploading ? t('imageUpload.uploading') : t('returns.submit')}
               </Button>
               <Button as={Link} to={`/account/orders/${orderId}`} variant="ghost" fullWidth>

@@ -1,5 +1,6 @@
 // Kênh người bán: đăng ký bán hàng, shop, nhân viên, sản phẩm, đơn, COD, trả hàng, voucher, tài chính, báo cáo
 import { effectiveShopPermissions, requireShop, requireUser } from '../guard.js';
+import { requireVerified, shopBankAccount, userBankAccount } from './bank.js';
 import {
   financeEntry,
   findVariant,
@@ -735,7 +736,8 @@ export const sellerRoutes = [
     const cod = ctx.db.cod.find((c) => c.shopOrderId === r.shopOrderId);
     if (!cod || !['COLLECTED', 'RECONCILED'].includes(cod.status)) fail(409, 'RETURN_COD_NOT_COLLECTED', 'COD chưa thu nên chưa hoàn tiền được');
     if (Number(ctx.body.amountMinor) !== r.requestedRefundMinor) fail(422, 'RETURN_REFUND_AMOUNT_MISMATCH', 'Số tiền hoàn phải bằng số tiền yêu cầu');
-    r.refund = { id: uuid(), refundNumber: `RF${Date.now().toString().slice(-8)}`, amountMinor: r.requestedRefundMinor, method: 'MANUAL_COD', status: 'SUCCEEDED', reference: ctx.body.reference, processedBy: me.id, processedAt: now() };
+    const bank = requireVerified(userBankAccount(ctx.db, r.buyerId), 'REFUND_BANK_ACCOUNT_NOT_VERIFIED');
+    r.refund = { ...bank, id: uuid(), refundNumber: `RF${Date.now().toString().slice(-8)}`, amountMinor: r.requestedRefundMinor, method: 'MANUAL_COD', status: 'SUCCEEDED', reference: ctx.body.reference, processedBy: me.id, processedAt: now() };
     moveReturn(r, 'REFUNDED', me.id, ctx.body.note ?? null);
     const settlement = ctx.db.settlements.find((s) => s.shopOrderId === r.shopOrderId);
     const feeBack = settlement ? Math.round((r.requestedRefundMinor * settlement.platformFeeRateBp) / 10000) : 0;
@@ -820,7 +822,8 @@ export const sellerRoutes = [
     const amount = Number(ctx.body.amountMinor);
     if (amount < shop.finance.settings.minimumPayoutMinor) fail(422, 'PAYOUT_BELOW_MINIMUM', 'Below minimum');
     if (amount > shop.finance.account.availableBalanceMinor) fail(422, 'PAYOUT_BALANCE_INSUFFICIENT', 'Insufficient balance');
-    const payout = { id: uuid(), payoutNumber: `PO${String(ctx.db.payouts.length + 1).padStart(6, '0')}`, shopId: shop.id, amountMinor: amount, currency: 'VND', status: 'REQUESTED', sellerNote: ctx.body.note ?? null, decisionNote: null, requestedBy: me.id, reviewedBy: null, reviewedAt: null, paidBy: null, paidAt: null, paymentReference: null, version: 0, createdAt: now(), updatedAt: now() };
+    const bank = requireVerified(shopBankAccount(ctx.db, shop.id), 'PAYOUT_BANK_ACCOUNT_NOT_VERIFIED');
+    const payout = { ...bank, id: uuid(), payoutNumber: `PO${String(ctx.db.payouts.length + 1).padStart(6, '0')}`, shopId: shop.id, amountMinor: amount, currency: 'VND', status: 'REQUESTED', sellerNote: ctx.body.note ?? null, decisionNote: null, requestedBy: me.id, reviewedBy: null, reviewedAt: null, paidBy: null, paidAt: null, paymentReference: null, version: 0, createdAt: now(), updatedAt: now() };
     ctx.db.payouts.unshift(payout);
     financeEntry(ctx.db, shop, 'PAYOUT_RESERVED', -amount, `Giữ tiền chờ rút ${payout.payoutNumber}`, 'SHOP_PAYOUT', payout.id);
     shop.finance.account.pendingPayoutMinor += amount;

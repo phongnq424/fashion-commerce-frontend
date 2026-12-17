@@ -49,6 +49,27 @@ function readRawBody(req, limit) {
   });
 }
 
+// Lấy phần "file" đầu tiên trong body multipart/form-data -> { type, data } | null
+function multipartFile(body, contentType) {
+  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(String(contentType ?? ''));
+  if (!boundary) return null;
+  const delimiter = Buffer.from(`--${boundary[1] ?? boundary[2]}`);
+  let start = body.indexOf(delimiter);
+  while (start !== -1) {
+    const headerEnd = body.indexOf('\r\n\r\n', start);
+    if (headerEnd === -1) return null;
+    const headers = body.subarray(start + delimiter.length, headerEnd).toString('utf8');
+    const next = body.indexOf(delimiter, headerEnd);
+    if (next === -1) return null;
+    if (/name="file"/i.test(headers)) {
+      const type = (/content-type:\s*([^\r\n;]+)/i.exec(headers)?.[1] ?? '').trim().toLowerCase();
+      return { type, data: body.subarray(headerEnd + 4, next - 2) }; // bỏ \r\n trước dấu phân cách
+    }
+    start = next;
+  }
+  return null;
+}
+
 function send(res, status, data, contentType = 'application/json; charset=utf-8') {
   const payload = data == null ? '' : typeof data === 'string' && !contentType.includes('json') ? data : JSON.stringify(data);
   res.writeHead(status, {
@@ -115,6 +136,27 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(nodePath.join(UPLOAD_DIR, name), data);
       // Link tương đối: đi qua proxy /api của Vite nên dùng được ở cả web khách (5173) và trang quản trị (5174)
       return send(res, 200, { key: name, url: `${BASE}/__mock/uploads/${name}` });
+    } catch (error) {
+      const status = error?.status ?? 500;
+      return send(res, status, apiError(status, error?.code ?? 'INTERNAL_ERROR', error?.message ?? 'Lỗi lưu ảnh', url.pathname));
+    }
+  }
+  // Ảnh đánh giá / minh chứng trả hàng: giống BE thật POST /order-items/{id}/review-images và
+  // POST /shop-orders/{id}/return-evidence (multipart, field "file") -> { storageKey, url }.
+  // BE giả lưu chung chỗ với /__mock/uploads; storageKey chính là link ảnh để xem được ngay.
+  const uploadRoute = /^\/api\/v1\/(order-items\/[^/]+\/review-images|shop-orders\/[^/]+\/return-evidence)$/;
+  if (uploadRoute.test(url.pathname) && req.method === 'POST') {
+    try {
+      const file = multipartFile(await readRawBody(req, MAX_UPLOAD), req.headers['content-type']);
+      const ext = file && UPLOAD_TYPES[file.type];
+      if (!ext || !file.data.length) {
+        return send(res, 400, apiError(400, 'IMAGE_FORMAT_INVALID', 'Chỉ nhận ảnh JPG, PNG, WEBP, GIF', url.pathname));
+      }
+      const name = `${randomUUID()}.${ext}`;
+      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+      fs.writeFileSync(nodePath.join(UPLOAD_DIR, name), file.data);
+      const link = `${BASE}/__mock/uploads/${name}`;
+      return send(res, 200, { storageKey: link, url: link });
     } catch (error) {
       const status = error?.status ?? 500;
       return send(res, status, apiError(status, error?.code ?? 'INTERNAL_ERROR', error?.message ?? 'Lỗi lưu ảnh', url.pathname));
