@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Button from '../../../../components/common/Button';
 import Dialog from '../../../../components/common/Dialog';
 import Input from '../../../../components/common/Input';
 import Textarea from '../../../../components/common/Textarea';
 import { useLanguage } from '../../../../hooks/useLanguage';
+import { uploadReviewImage } from '../../../../services/myReviewService';
 import { formatOptions } from '../../../../utils/status';
 import ImageUploadField from '../../../../components/ImageUploadField/ImageUploadField';
 import StarPicker from './StarPicker';
@@ -30,6 +31,14 @@ function ReviewDialog({ open, item, review, onClose, onSubmit }) {
     setBody(review?.body ?? '');
     setMediaKeys(review?.mediaKeys ?? []);
   }, [open, review]);
+
+  // Ảnh tải qua API của Backend (gắn với dòng hàng đang đánh giá); key dạng cld:public:... gửi vào mediaKeys
+  const upload = (file) => uploadReviewImage(item.id, file);
+  // Khi sửa đánh giá: Backend trả mediaUrls cùng thứ tự với mediaKeys -> dùng để xem trước
+  const previewUrls = useMemo(
+    () => Object.fromEntries((review?.mediaKeys ?? []).map((key, index) => [key, review?.mediaUrls?.[index] ?? key])),
+    [review],
+  );
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -84,6 +93,8 @@ function ReviewDialog({ open, item, review, onClose, onSubmit }) {
             onChange={setMediaKeys}
             max={8}
             onBusyChange={setUploading}
+            upload={upload}
+            previewUrls={previewUrls}
           />
         )}
       </form>

@@ -21,10 +21,12 @@ function FeeDialog({ shop, onClose, onNotify }) {
   const errorText = useErrorText();
   const [form, setForm] = useState({ percent: '', minimumPayoutMinor: '', version: null });
   const [status, setStatus] = useState('loading');
+  const [loadError, setLoadError] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setStatus('loading');
+    setLoadError(null);
     try {
       const settings = await getShopFinanceSettings(shop.id);
       setForm({
@@ -35,6 +37,7 @@ function FeeDialog({ shop, onClose, onNotify }) {
       setStatus('success');
     } catch (error) {
       console.error(error);
+      setLoadError(error);
       setStatus('error');
     }
   }, [shop.id]);
@@ -78,7 +81,8 @@ function FeeDialog({ shop, onClose, onNotify }) {
       {status === 'loading' && <div className="account-skeleton" />}
       {status === 'error' && (
         <div className="empty-state empty-state--error">
-          <p>{t('account.loadError')}</p>
+          <p>{loadError?.status === 403 ? t('market.admin.noPermission') : t('account.loadError')}</p>
+          {loadError?.code && <p className="cell-sub">{loadError.code}</p>}
           <Button variant="secondary" size="sm" onClick={load}>{t('common.retry')}</Button>
         </div>
       )}

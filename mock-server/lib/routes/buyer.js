@@ -1,6 +1,7 @@
 // Người mua: địa chỉ, yêu thích, giỏ hàng, thanh toán, đơn hàng, đánh giá, trả hàng, voucher
 import { requireUser } from '../guard.js';
-import { available, findVariant, isPublic, orderResponse, orderSummary, refreshVariant, releaseStock, syncOrderStatus } from '../logic.js';
+import { available, findVariant, isPublic, orderResponse, orderSummary, refreshVariant, releaseStock, returnable, syncOrderStatus } from '../logic.js';
+import { userBankAccount } from './bank.js';
 import { reviewResponse } from './auth.js';
 import { bad, byNewest, clone, conflict, fail, notFound, now, pushNotification, slice, uuid } from '../util.js';
 
@@ -514,9 +515,13 @@ export const buyerRoutes = [
     const so = ctx.db.shopOrders.find((x) => x.id === ctx.body.shopOrderId && x.buyerId === me.id);
     if (!so) notFound('SHOP_ORDER_NOT_FOUND');
     const shop = ctx.db.shops.find((s) => s.id === so.shopId);
-    const windowEnd = Date.parse(so.completedAt ?? so.updatedAt) + shop.settings.returnWindowDays * 86400000;
-    if (!['COMPLETED', 'RETURNED'].includes(so.status) || Date.now() > windowEnd) fail(422, 'RETURN_NOT_ELIGIBLE', 'Shop order is outside its return window');
     if (ctx.db.returns.some((r) => r.shopOrderId === so.id && !['CANCELLED', 'REJECTED'].includes(r.status))) fail(409, 'RETURN_ALREADY_REQUESTED', 'Đơn này đã có yêu cầu trả hàng');
+    if (!returnable(ctx.db, so)) fail(422, 'RETURN_NOT_ELIGIBLE', 'Shop order is outside its return window');
+    const order = ctx.db.orders.find((o) => o.id === so.orderId);
+    const account = userBankAccount(ctx.db, me.id);
+    if (order?.paymentMethod === 'COD' && (!account || account.status === 'REJECTED')) {
+      fail(422, 'RETURN_REFUND_ACCOUNT_REQUIRED', 'Add a bank account to receive the COD refund');
+    }
     const items = (ctx.body.items ?? []).map((req) => {
       const item = so.items.find((i) => i.id === req.orderItemId);
       if (!item || req.quantity < 1 || req.quantity > item.quantity) bad('RETURN_ITEM_INVALID');

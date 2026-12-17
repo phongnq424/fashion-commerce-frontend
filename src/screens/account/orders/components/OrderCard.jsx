@@ -157,7 +157,7 @@ function OrderCard({ order, onCancel }) {
                     {t('orders.card.buyAgain')}
                   </Button>
                 )}
-                <Button as={Link} to={detailUrl} className="order-card__btn">
+                <Button as={Link} to={`${detailUrl}?review=1`} className="order-card__btn">
                   {t('orders.card.review')}
                 </Button>
               </>

@@ -96,6 +96,41 @@ test('payout sends the caller retry key in the required header', async () => {
   assert.equal(sent[2].headers['Idempotency-Key'], 'retry-key-123');
 });
 
+test('avatar upload uses authenticated backend multipart and never writes image data to localStorage', async () => {
+  const calls = [];
+  const expected = { avatarKey: 'cloudinary-key', avatarUrl: 'https://images.example/avatar.jpg' };
+  const { saveAvatar, removeAvatar } = service('./avatarService.js', ['saveAvatar', 'removeAvatar'], {
+    Blob, FormData, Uint8Array, atob,
+    localStorage: { setItem: () => assert.fail('Avatar image must not be stored in the browser') },
+    squareImageDataUrl: async () => 'data:image/jpeg;base64,AQID',
+    apiClient: { post: async (...args) => { calls.push(args); return expected; },
+      delete: async (path) => { calls.push([path]); return { avatarKey: null, avatarUrl: null }; } },
+  });
+  assert.equal(await saveAvatar({}), expected);
+  assert.equal(calls[0][0], '/users/me/avatar');
+  const image = calls[0][1].get('file');
+  assert.equal(image.type, 'image/jpeg'); assert.equal(image.size, 3);
+  assert.deepEqual(await removeAvatar(), { avatarKey: null, avatarUrl: null });
+  assert.equal(calls[1][0], '/users/me/avatar');
+});
+
+test('legacy avatar moves only for its signed-in owner and is removed locally only after successful upload', async () => {
+  let current = 'owner'; let fail = true; const deleted = []; const paths = [];
+  const { migrateLegacyAvatar } = service('./avatarService.js', ['migrateLegacyAvatar'], {
+    Blob, FormData, Uint8Array, atob,
+    STORAGE_KEYS: { avatarPrefix: 'fc-avatar:' },
+    readAuthSession: () => ({ user: { id: current } }),
+    localStorage: { getItem: () => 'data:image/jpeg;base64,AQID', removeItem: (key) => deleted.push(key) },
+    apiClient: { post: async (path) => { paths.push(path); if (fail) throw new Error('offline'); return { avatarUrl: 'https://images.example/avatar.jpg' }; } },
+  });
+  assert.equal(await migrateLegacyAvatar('someone-else'), null); assert.equal(paths.length, 0);
+  await assert.rejects(migrateLegacyAvatar('owner')); assert.equal(deleted.length, 0);
+  fail = false;
+  await migrateLegacyAvatar('owner');
+  assert.equal(paths.at(-1), '/users/me/avatar?onlyIfEmpty=true');
+  assert.deepEqual(deleted, ['fc-avatar:owner']);
+});
+
 test('seller pagination loads more than 500 rows and preserves explicit truncation', async () => {
   const { fetchAllSlices } = service('./seller/constants.js', ['fetchAllSlices']);
   const load = async ({ limit, offset }) => ({

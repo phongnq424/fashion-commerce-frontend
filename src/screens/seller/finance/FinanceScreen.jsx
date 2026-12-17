@@ -17,6 +17,8 @@ import {
 } from '../../../services/seller/financeService';
 import { formatPrice } from '../../../utils/format';
 import { formatDateTime, statusTone } from '../../../utils/status';
+import BankAccountForm, { BankAccountLine } from '../../../components/BankAccountForm/BankAccountForm';
+import { getShopBankAccount, saveShopBankAccount } from '../../../services/bankAccountService';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 
@@ -31,6 +33,7 @@ function FinancePanel({ shopId, onNotify }) {
   const { t, language } = useLanguage();
   const price = (value) => formatPrice(value ?? 0, language);
   const [account, setAccount] = useState(null);
+  const [bank, setBank] = useState(null); // tài khoản ngân hàng nhận tiền rút (null = chưa khai)
   const [settings, setSettings] = useState(null);
   const [tab, setTab] = useState('payouts');
   const [rows, setRows] = useState({ payouts: [], transactions: [], settlements: [] });
@@ -41,14 +44,16 @@ function FinancePanel({ shopId, onNotify }) {
 
   const load = useCallback(async () => {
     try {
-      const [acc, set, payouts, transactions, settlements] = await Promise.all([
+      const [acc, bankAccount, set, payouts, transactions, settlements] = await Promise.all([
         getFinanceAccount(shopId),
+        getShopBankAccount(shopId),
         getFinanceSettings(shopId),
         fetchAllSlices((page) => getPayouts(shopId, page)),
         fetchAllSlices((page) => getTransactions(shopId, page)),
         fetchAllSlices((page) => getSettlements(shopId, page)),
       ]);
       setAccount(acc);
+      setBank(bankAccount);
       setSettings(set);
       setRows({ payouts: payouts.items ?? [], transactions: transactions.items ?? [], settlements: settlements.items ?? [] });
       setStatus('success');
@@ -85,6 +90,14 @@ function FinancePanel({ shopId, onNotify }) {
     }
   };
 
+  const saveBank = async (value) => {
+    const saved = await saveShopBankAccount(shopId, value);
+    setBank(saved);
+    // Gửi lại đúng tài khoản đã xác minh thì giữ nguyên trạng thái; còn lại -> chờ sàn xác minh
+    onNotify?.('success', t(saved.status === 'PENDING' ? 'bank.saved' : `bank.status.${saved.status}`));
+  };
+  const bankVerified = bank?.status === 'VERIFIED';
+
   const cancel = async (payout) => {
     setBusy(true);
     try {
@@ -114,11 +127,31 @@ function FinancePanel({ shopId, onNotify }) {
 
       <section className="account-card">
         <h2 className="account-card__title seller-section-title">
+          <Icon name="wallet" size={18} />
+          {t('bank.title')}
+        </h2>
+        <p className="account-muted">{t('bank.shop.hint')}</p>
+        <BankAccountForm
+          account={bank}
+          canEdit={can('shop.payout.request')}
+          holderHint={t('bank.shop.holderHint')}
+          onSave={saveBank}
+        />
+      </section>
+
+      <section className="account-card">
+        <h2 className="account-card__title seller-section-title">
           <Icon name="card" size={18} />
           {t('market.finance.requestTitle')}
         </h2>
         <p className="account-muted">{t('market.finance.requestHint', { min: price(settings.minimumPayoutMinor) })}</p>
-        {can('shop.payout.request') && <form className="seller-form" onSubmit={submitPayout}>
+        {can('shop.payout.request') && !bankVerified && (
+          <p className="seller-note seller-note--warning">
+            <Icon name="alert" size={18} />
+            <span>{t('bank.shop.needVerified')}</span>
+          </p>
+        )}
+        {can('shop.payout.request') && bankVerified && <form className="seller-form" onSubmit={submitPayout}>
           <div className="seller-form__row">
             <Input label={t('market.finance.amount')} type="number" min={settings.minimumPayoutMinor} max={account.availableBalanceMinor} value={amount} onChange={(e) => setAmount(e.target.value)} />
             <Input label={t('market.finance.note')} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
@@ -156,7 +189,11 @@ function FinancePanel({ shopId, onNotify }) {
               <tbody>
                 {rows.payouts.map((p) => (
                   <tr key={p.id}>
-                    <td><strong>{p.payoutNumber}</strong>{p.paymentReference && <span className="cell-sub">{p.paymentReference}</span>}</td>
+                    <td>
+                      <strong>{p.payoutNumber}</strong>
+                      {p.paymentReference && <span className="cell-sub">{p.paymentReference}</span>}
+                      <BankAccountLine {...p} />
+                    </td>
                     <td className="num">{price(p.amountMinor)}</td>
                     <td><StatusBadge tone={statusTone(p.status)}>{t(`market.payoutStatus.${p.status}`)}</StatusBadge></td>
                     <td>{p.decisionNote || p.sellerNote || '—'}</td>

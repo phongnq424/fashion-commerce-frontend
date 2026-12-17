@@ -119,6 +119,17 @@ export const markPayoutPaid = (payout, { paymentReference, note }) =>
     note: note?.trim() || null,
   });
 
+// ----- Tài khoản ngân hàng nhận tiền (shop rút doanh thu, người mua nhận hoàn tiền COD) -----
+//   GET  /admin/finance/bank-accounts?status=          PENDING | VERIFIED | REJECTED
+//   POST /admin/finance/bank-accounts/{id}/verify|reject { expectedVersion, note }   (từ chối bắt buộc có lý do)
+export const BANK_ACCOUNT_STATUSES = ['PENDING', 'VERIFIED', 'REJECTED'];
+export const getBankAccounts = ({ status = '', limit = PAGE, offset = 0 } = {}) =>
+  apiClient.get(`/admin/finance/bank-accounts?${qs({ status, limit, offset })}`);
+export const verifyBankAccount = (account, note) =>
+  apiClient.post(`/admin/finance/bank-accounts/${enc(account.id)}/verify`, { expectedVersion: account.version, note: note?.trim() || null });
+export const rejectBankAccount = (account, note) =>
+  apiClient.post(`/admin/finance/bank-accounts/${enc(account.id)}/reject`, { expectedVersion: account.version, note: note.trim() });
+
 // ----- Gom nhiều trang (BE giới hạn limit ≤ 100, không trả tổng số) -----
 // Dùng cho dashboard / tra cứu: tải lần lượt tới khi hết hoặc chạm maxPages.
 // ----- Vận chuyển (vận hành nền tảng) -----

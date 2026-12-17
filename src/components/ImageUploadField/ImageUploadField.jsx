@@ -8,23 +8,40 @@ import './ImageUploadField.css';
 let nextId = 0;
 // Mã lỗi có câu thông báo riêng (i18n imageUpload.errors.*); lỗi khác -> UPLOAD_FAILED
 const ERROR_CODES = ['IMAGE_TYPE', 'IMAGE_TOO_LARGE', 'IMAGE_UNREADABLE', 'UPLOAD_NOT_CONFIGURED', 'UPLOAD_FAILED', 'NETWORK_ERROR'];
+// Mã lỗi của API upload Backend -> mã lỗi hiển thị ở trên
+const BACKEND_ERROR_CODES = {
+  IMAGE_SIZE_INVALID: 'IMAGE_TOO_LARGE',
+  IMAGE_FORMAT_INVALID: 'IMAGE_TYPE',
+  MEDIA_STORAGE_UNAVAILABLE: 'UPLOAD_NOT_CONFIGURED',
+};
+
+// Mặc định: tải qua uploadService, key chính là link ảnh
+async function defaultUpload(file) {
+  const url = await uploadImage(file);
+  return { key: url, url };
+}
 
 /**
  * Chọn ẢNH TỪ MÁY (hoặc kéo thả vào khung) -> tải lên -> giữ lại đường link ảnh.
  * Dùng cho ảnh minh chứng khi trả hàng, ảnh khi đánh giá sản phẩm.
  * Props:
  * - label, hint (tuỳ chọn)
- * - value: string[]  link ảnh đã tải xong        - onChange(string[])
+ * - value: string[]  key ảnh đã tải xong (gửi vào field *Keys của Backend)   - onChange(string[])
+ * - upload(file) -> Promise<{ key, url }> (tuỳ chọn): cách tải ảnh lên, mặc định qua uploadService (key = link).
+ *   url = null (ảnh riêng tư) -> xem trước bằng chính file trên máy
+ * - previewUrls: { [key]: url } (tuỳ chọn) — link xem ảnh cho các key có sẵn (vd. khi sửa đánh giá)
  * - max: số ảnh tối đa (backend: 8)
  * - onBusyChange(bool): đang có ảnh tải lên -> form nên khoá nút Gửi
  */
-function ImageUploadField({ label, hint, value, onChange, max = 8, onBusyChange }) {
+function ImageUploadField({ label, hint, value, onChange, max = 8, onBusyChange, upload = defaultUpload, previewUrls }) {
   const { t } = useLanguage();
   const inputId = useId();
   const valueRef = useRef(value);
   const [pending, setPending] = useState([]); // [{ id, file, preview, status: 'uploading' | 'error', error }]
   const [message, setMessage] = useState('');
   const [dragging, setDragging] = useState(false);
+  const [uploadedUrls, setUploadedUrls] = useState({}); // key -> url của ảnh vừa tải trong phiên này
+  const urlOf = (key) => uploadedUrls[key] ?? previewUrls?.[key] ?? key;
 
   valueRef.current = value;
   const uploading = pending.some((item) => item.status === 'uploading');
@@ -37,20 +54,30 @@ function ImageUploadField({ label, hint, value, onChange, max = 8, onBusyChange 
   // Rời trang -> giải phóng ảnh xem trước
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
-  useEffect(() => () => pendingRef.current.forEach((item) => URL.revokeObjectURL(item.preview)), []);
+  const uploadedUrlsRef = useRef(uploadedUrls);
+  uploadedUrlsRef.current = uploadedUrls;
+  useEffect(
+    () => () => {
+      pendingRef.current.forEach((item) => URL.revokeObjectURL(item.preview));
+      Object.values(uploadedUrlsRef.current).forEach((url) => url.startsWith('blob:') && URL.revokeObjectURL(url));
+    },
+    [],
+  );
 
   const startUpload = async (entry) => {
     setPending((list) => list.map((item) => (item.id === entry.id ? { ...item, status: 'uploading', error: '' } : item)));
     try {
-      const url = await uploadImage(entry.file);
-      const next = [...valueRef.current, url];
+      const { key, url } = await upload(entry.file);
+      setUploadedUrls((map) => ({ ...map, [key]: url || entry.preview }));
+      const next = [...valueRef.current, key];
       valueRef.current = next;
       onChange(next);
-      URL.revokeObjectURL(entry.preview);
+      if (url) URL.revokeObjectURL(entry.preview); // không có link xem -> giữ ảnh xem trước (giải phóng khi xoá / rời trang)
       setPending((list) => list.filter((item) => item.id !== entry.id));
     } catch (error) {
       console.warn('[Upload] Không tải được ảnh', error);
-      const code = ERROR_CODES.includes(error?.code) ? error.code : 'UPLOAD_FAILED';
+      const mapped = BACKEND_ERROR_CODES[error?.code] ?? error?.code;
+      const code = ERROR_CODES.includes(mapped) ? mapped : 'UPLOAD_FAILED';
       setPending((list) => list.map((item) => (item.id === entry.id ? { ...item, status: 'error', error: code } : item)));
     }
   };
@@ -79,8 +106,9 @@ function ImageUploadField({ label, hint, value, onChange, max = 8, onBusyChange 
     setPending((list) => list.filter((item) => item.id !== entry.id));
   };
 
-  const removeUploaded = (url) => {
-    const next = valueRef.current.filter((item) => item !== url);
+  const removeUploaded = (key) => {
+    if (uploadedUrls[key]?.startsWith('blob:')) URL.revokeObjectURL(uploadedUrls[key]);
+    const next = valueRef.current.filter((item) => item !== key);
     valueRef.current = next;
     onChange(next);
   };
@@ -98,15 +126,15 @@ function ImageUploadField({ label, hint, value, onChange, max = 8, onBusyChange 
       </span>
 
       <ul className="image-upload__grid" aria-labelledby={`${inputId}-label`}>
-        {value.map((url) => (
-          <li key={url} className="image-upload__item">
-            <img src={url} alt="" />
+        {value.map((key) => (
+          <li key={key} className="image-upload__item">
+            <img src={urlOf(key)} alt="" />
             <button
               type="button"
               className="image-upload__remove"
               aria-label={t('imageUpload.remove')}
               title={t('imageUpload.remove')}
-              onClick={() => removeUploaded(url)}
+              onClick={() => removeUploaded(key)}
             >
               <Icon name="close" size={14} />
             </button>

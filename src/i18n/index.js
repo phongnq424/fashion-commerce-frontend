@@ -8,6 +8,8 @@ import adminVi from './admin.vi';
 import adminEn from './admin.en';
 import marketVi from './market.vi';
 import marketEn from './market.en';
+import bankVi from './bank.vi';
+import bankEn from './bank.en';
 
 // Gộp sâu (deep merge): chữ các trang người mua (buyer.*), Kênh người bán (seller.*), quản trị (admin.*)
 // và chữ theo luồng sàn của Backend (market.*) được thêm vào từ điển chính.
@@ -28,8 +30,8 @@ function merge(base, extra) {
 const build = (...parts) => parts.reduce((acc, part) => merge(acc, part), {});
 
 export const dictionaries = {
-  vi: build(marketVi, vi, buyerVi, sellerVi, adminVi),
-  en: build(marketEn, en, buyerEn, sellerEn, adminEn),
+  vi: build(marketVi, bankVi, vi, buyerVi, sellerVi, adminVi),
+  en: build(marketEn, bankEn, en, buyerEn, sellerEn, adminEn),
 };
 export const SUPPORTED_LANGUAGES = ['vi', 'en'];
 export const DEFAULT_LANGUAGE = 'vi';

@@ -26,9 +26,8 @@ export function cancelMyOrder(orderId, reason) {
 export const CANCELLABLE_ORDER_STATUSES = ['PENDING_PAYMENT', 'CONFIRMED'];
 // Đánh giá: chỉ dòng hàng của shop order đã giao
 export const REVIEWABLE_SHOP_ORDER_STATUSES = ['DELIVERED', 'COMPLETED'];
-// Trả hàng: shop order đã hoàn thành (trong hạn trả hàng của shop)
-// Trả hàng được từ khi hãng báo đã giao (DELIVERED) và còn trong thời hạn khiếu nại — Backend kiểm tra hạn.
-export const RETURNABLE_SHOP_ORDER_STATUSES = ['DELIVERED', 'COMPLETED', 'RETURNED'];
+// Trả hàng: KHÔNG tự suy từ trạng thái. Mỗi shop order có returnable + returnDeadlineAt do Backend tính
+// (hạn chốt lúc hãng báo đã giao; người mua xác nhận nhận hàng thì hết quyền trả; đã trả hết thì thôi).
 
 /**
  * Người mua xác nhận đã nhận hàng của 1 đơn shop đã được hãng báo giao (DELIVERED -> COMPLETED).

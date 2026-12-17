@@ -9,8 +9,9 @@ import { authRoutes } from './routes/auth.js';
 import { buyerRoutes } from './routes/buyer.js';
 import { sellerRoutes } from './routes/seller.js';
 import { adminRoutes } from './routes/admin.js';
+import { bankRoutes } from './routes/bank.js';
 
-const ROUTES = [...authRoutes, ...buyerRoutes, ...sellerRoutes, ...adminRoutes].map(([method, pattern, handler]) => {
+const ROUTES = [...authRoutes, ...buyerRoutes, ...sellerRoutes, ...adminRoutes, ...bankRoutes].map(([method, pattern, handler]) => {
   const names = [];
   const regex = new RegExp(
     `^${pattern.replace(/\{(\w+)\}/g, (_, name) => {

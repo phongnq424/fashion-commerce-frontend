@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
@@ -12,7 +12,6 @@ import {
   CANCELLABLE_ORDER_STATUSES,
   confirmReceived,
   getMyOrder,
-  RETURNABLE_SHOP_ORDER_STATUSES,
   REVIEWABLE_SHOP_ORDER_STATUSES,
 } from '../../../services/myOrderService';
 import { createReview, getOrderReviews, updateReview } from '../../../services/myReviewService';
@@ -40,6 +39,7 @@ function OrderDetailScreen({ onNotify }) {
   const { t, language } = useLanguage();
   const { user } = useAuth();
   const { orderId } = useParams();
+  const [searchParams] = useSearchParams();
   const [order, setOrder] = useState(null);
   const [status, setStatus] = useState('loading');
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -47,13 +47,28 @@ function OrderDetailScreen({ onNotify }) {
   const [reviews, setReviews] = useState({});
   const [confirming, setConfirming] = useState(null); // shopOrderId đang gửi xác nhận
 
+  // Đến từ nút "Đánh giá" ở danh sách đơn (?review=1): sau khi tải xong, mở luôn popup
+  // cho sản phẩm đầu tiên chưa đánh giá
+  const wantsReview = useRef(searchParams.get('review') === '1');
+
   const load = useCallback(async () => {
     setStatus('loading');
     try {
       const [loadedOrder, loadedReviews] = await Promise.all([getMyOrder(orderId), getOrderReviews(orderId)]);
+      const byItem = Object.fromEntries(loadedReviews.map((review) => [review.orderItemId, review]));
       setOrder(loadedOrder);
-      setReviews(Object.fromEntries(loadedReviews.map((review) => [review.orderItemId, review])));
+      setReviews(byItem);
       setStatus('success');
+      if (wantsReview.current) {
+        wantsReview.current = false;
+        const pending = (loadedOrder.shops ?? [])
+          .filter((shop) => REVIEWABLE_SHOP_ORDER_STATUSES.includes(shop.status))
+          .flatMap((shop) => shop.items ?? [])
+          .find((item) => !item.isGift && !byItem[item.id]);
+        if (pending) setReviewing(pending);
+        // Bỏ ?review=1 khỏi URL để tải lại trang không tự mở popup lần nữa
+        window.history.replaceState(window.history.state, '', window.location.pathname);
+      }
     } catch (error) {
       console.error(error);
       setStatus(error?.status === 404 ? 'notFound' : 'error');
@@ -209,7 +224,8 @@ function OrderDetailScreen({ onNotify }) {
         <div className="order-detail__main">
           {(order.shops ?? []).map((shop) => {
             const canReview = REVIEWABLE_SHOP_ORDER_STATUSES.includes(shop.status);
-            const canReturn = RETURNABLE_SHOP_ORDER_STATUSES.includes(shop.status);
+            // Backend quyết định: còn trong hạn trả hàng đã chốt lúc giao, chưa xác nhận nhận hàng, còn sản phẩm chưa trả
+            const canReturn = shop.returnable === true;
             return (
               <section key={shop.id} className="account-card shop-order" aria-label={shop.shopOrderNumber}>
                 <header className="shop-order__head">
@@ -255,10 +271,15 @@ function OrderDetailScreen({ onNotify }) {
                             {formatPrice(item.unitPriceMinor, language)} × {item.quantity}
                           </p>
                           {canReview && !item.isGift && (!reviewed || reviewed.status === 'PUBLISHED') && (
-                            <button type="button" className="text-btn order-item__review" onClick={() => setReviewing(item)}>
+                            <Button
+                              size="sm"
+                              variant={reviewed ? 'outline' : 'primary'}
+                              className="order-item__review"
+                              onClick={() => setReviewing(item)}
+                            >
                               <Icon name="star" size={16} />
                               {reviewed ? t('orderDetail.editReview') : t('orderDetail.writeReview')}
-                            </button>
+                            </Button>
                           )}
                         </div>
                         <div className="order-item__price">
@@ -284,6 +305,11 @@ function OrderDetailScreen({ onNotify }) {
                       <Icon name="check" size={16} />
                       {t('orderDetail.confirmReceived')}
                     </Button>
+                  )}
+                  {canReturn && shop.returnDeadlineAt && (
+                    <span className="account-muted">
+                      <Icon name="clock" size={16} /> {t('returnDeadline.until', { date: formatDateTime(shop.returnDeadlineAt, language) })}
+                    </span>
                   )}
                   {canReturn && (
                     <Button
