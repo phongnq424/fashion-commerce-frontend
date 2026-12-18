@@ -2071,3 +2071,143 @@ a.seller-stat:hover {
   font-size: var(--fs-md, 1rem);
   font-weight: var(--fw-semibold);
 }
+/* ---- Quản lý size / màu của sản phẩm đã tạo ---- */
+.option-manager {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+}
+
+.option-manager__row {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.option-manager__name {
+  padding-top: 6px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.option-manager__values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.option-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+}
+
+.option-chip button {
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.option-chip button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.option-chip__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 12px;
+}
+
+.option-chip__main:not(:disabled):hover,
+.option-chip__remove:not(:disabled):hover {
+  background: var(--color-brand-soft);
+}
+
+.option-chip__count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+.option-chip__remove {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  align-self: stretch;
+  border-left: 1px solid var(--color-border) !important;
+}
+
+.option-chip__remove:not(:disabled):hover {
+  color: var(--color-danger);
+}
+
+button.option-chip--add {
+  gap: 4px;
+  padding: 5px 12px;
+  border-style: dashed;
+  color: var(--color-brand);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+button.option-chip--add:not(:disabled):hover {
+  background: var(--color-brand-soft);
+}
+
+.option-manager__title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.option-manager__hint {
+  margin: 0;
+}
+
+.option-manager__color-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.option-manager__picker {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.option-manager__picker input[type='color'] {
+  width: 56px;
+  height: 48px;
+  padding: 4px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .option-manager__row {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Button from '../../../../components/common/Button';
 import Dialog from '../../../../components/common/Dialog';
+import Icon from '../../../../components/common/Icon';
 import Input from '../../../../components/common/Input';
 import Select from '../../../../components/common/FieldSelect';
 import StatusBadge from '../../../../components/common/StatusBadge';
@@ -9,6 +10,7 @@ import { useLanguage } from '../../../../hooks/useLanguage';
 import { variantLabel } from '../../../../services/seller/catalogOptions';
 import { formatPrice } from '../../../../utils/format';
 import { statusTone } from '../../../../utils/status';
+import { toCode } from './VariantBuilder';
 
 const digits = (value) => String(value ?? '').replace(/\D/g, '');
 
@@ -28,10 +30,37 @@ function VariantTable({ product, onAction, busy }) {
   const [form, setForm] = useState({});
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value?.target ? value.target.value : value }));
 
+  const [errors, setErrors] = useState({});
+
+  // SKU gợi ý khi đổi phân loại: <mã sản phẩm>-<SIZE>-<MÀU>
+  const suggestSku = (selections, fallback) => {
+    const prefix = toCode(product.sellerProductCode || String(fallback || 'SP').split('-')[0]);
+    const parts = product.options.map((o) => o.values.find((v) => v.code === selections[o.type])?.label ?? selections[o.type]);
+    return [prefix, ...parts.filter(Boolean).map(toCode)].join('-');
+  };
+  const sameCombo = (a, b) => product.options.every((o) => a[o.type] === b[o.type]);
+  const comboTaken = (selections, exceptId) => product.variants.some((item) => item.id !== exceptId && sameCombo(item.selections ?? {}, selections));
+  const skuTaken = (sku, exceptId) => product.variants.some((item) => item.id !== exceptId && item.sellerSku.toUpperCase() === sku.trim().toUpperCase());
+
+  // Đổi size/màu trong hộp "Sửa": nếu SKU đang là mã cũ/mã gợi ý thì tự cập nhật theo phân loại mới.
+  const setOption = (type) => (value) => {
+    setErrors({});
+    setForm((f) => {
+      const next = { ...f, [type]: value };
+      const selections = Object.fromEntries(product.options.map((o) => [o.type, next[o.type]]));
+      if (dialog?.type === 'info' && (f.sellerSku === dialog.variant.sellerSku || f.sellerSku === f.autoSku)) {
+        const auto = sameCombo(selections, dialog.variant.selections ?? {}) ? dialog.variant.sellerSku : suggestSku(selections, dialog.variant.sellerSku);
+        return { ...next, sellerSku: auto, autoSku: auto };
+      }
+      return next;
+    });
+  };
+
   const open = (type, variant) => {
     setDialog({ type, variant });
+    setErrors({});
     if (type === 'price') setForm({ priceMinor: String(variant.priceMinor), compareAtPriceMinor: variant.compareAtPriceMinor ? String(variant.compareAtPriceMinor) : '' });
-    if (type === 'info') setForm({ sellerSku: variant.sellerSku, barcode: variant.barcode ?? '', weightGrams: String(variant.weightGrams) });
+    if (type === 'info') setForm({ ...(variant.selections ?? {}), sellerSku: variant.sellerSku, barcode: variant.barcode ?? '', weightGrams: String(variant.weightGrams) });
     if (type === 'stock') setForm({ quantityOnHand: String(variant.quantityOnHand), reorderPoint: String(variant.reorderPoint), note: '' });
     if (type === 'add') {
       const first = Object.fromEntries(product.options.map((o) => [o.type, o.values[0]?.code ?? '']));
@@ -42,10 +71,53 @@ function VariantTable({ product, onAction, busy }) {
   const close = () => setDialog(null);
 
   const submit = async () => {
-    const { type, variant } = dialog;
+    const { variant } = dialog;
+    let { type } = dialog;
     let payload;
+    const selections = Object.fromEntries(product.options.map((o) => [o.type, form[o.type]]));
+    if (type === 'add' || type === 'info') {
+      const next = {};
+      if (!form.sellerSku.trim()) next.sellerSku = t('seller.variantTable.skuRequired');
+      const changed = type === 'add' || !sameCombo(selections, variant.selections ?? {});
+      if (changed && comboTaken(selections, variant?.id)) next.combo = t('seller.variantTable.comboTaken');
+      if (!next.sellerSku && skuTaken(form.sellerSku, variant?.id)) next.sellerSku = t('seller.variantTable.skuTaken');
+      setErrors(next);
+      if (Object.keys(next).length) return;
+      if (type === 'info' && changed) type = 'options';
+    }
     if (type === 'price') payload = { priceMinor: Number(form.priceMinor), compareAtPriceMinor: form.compareAtPriceMinor ? Number(form.compareAtPriceMinor) : null };
     if (type === 'info') payload = { sellerSku: form.sellerSku.trim(), barcode: form.barcode.trim() || null, weightGrams: Number(form.weightGrams) || 1 };
+    if (type === 'options') {
+      const sellerSku = form.sellerSku.trim();
+      const info = { sellerSku, barcode: form.barcode.trim() || null, weightGrams: Number(form.weightGrams) || variant.weightGrams };
+      payload = {
+        selections,
+        info,
+        // Dùng khi SKU đã có đơn: tạo SKU mới (mã SKU phải khác mã cũ vì SKU cũ vẫn được giữ lại).
+        create: {
+          sellerSku: sellerSku.toUpperCase() === variant.sellerSku.toUpperCase() ? suggestSku(selections, variant.sellerSku) : sellerSku,
+          barcode: info.barcode,
+          selections,
+          priceMinor: variant.priceMinor,
+          compareAtPriceMinor: variant.compareAtPriceMinor ?? null,
+          weightGrams: info.weightGrams,
+          initialStock: Math.max(0, variant.quantityOnHand - variant.quantityReserved),
+          reorderPoint: variant.reorderPoint,
+        },
+      };
+    }
+    if (type === 'change') {
+      payload = {
+        sellerSku: form.sellerSku.trim(),
+        barcode: form.barcode.trim() || null,
+        selections,
+        priceMinor: variant.priceMinor,
+        compareAtPriceMinor: variant.compareAtPriceMinor ?? null,
+        weightGrams: Number(form.weightGrams) || variant.weightGrams,
+        initialStock: Math.max(0, variant.quantityOnHand - variant.quantityReserved),
+        reorderPoint: variant.reorderPoint,
+      };
+    }
     if (type === 'stock') payload = { quantityOnHand: Number(form.quantityOnHand), reorderPoint: Number(form.reorderPoint), note: form.note.trim() || null };
     if (type === 'add') {
       payload = {
@@ -154,7 +226,14 @@ function VariantTable({ product, onAction, busy }) {
           )}
           {dialog?.type === 'info' && (
             <>
-              <Input label="SKU" value={form.sellerSku} maxLength={100} onChange={set('sellerSku')} />
+              <OptionSelects product={product} form={form} onChange={setOption} error={errors.combo} />
+              {!sameCombo(form, dialog.variant.selections ?? {}) && (
+                <p className="seller-note seller-note--warning">
+                  <Icon name="info" size={18} />
+                  <span>{t('seller.variantTable.changeNote', { from: variantLabel(product, dialog.variant) })}</span>
+                </p>
+              )}
+              <Input label="SKU" value={form.sellerSku} maxLength={100} error={errors.sellerSku} onChange={(e) => { setErrors({}); set('sellerSku')(e); }} />
               <Input label={t('seller.variantTable.barcode')} value={form.barcode} maxLength={100} onChange={set('barcode')} />
               <Input label={t('seller.productForm.weight')} inputMode="numeric" value={form.weightGrams} onChange={(e) => set('weightGrams')(digits(e.target.value))} />
             </>
@@ -168,12 +247,8 @@ function VariantTable({ product, onAction, busy }) {
           )}
           {dialog?.type === 'add' && (
             <>
-              <div className="seller-form__row">
-                {product.options.map((option) => (
-                  <Select key={option.type} label={option.displayName} options={option.values.map((v) => ({ id: v.code, name: v.label }))} value={form[option.type]} onChange={set(option.type)} />
-                ))}
-              </div>
-              <Input label="SKU" value={form.sellerSku} maxLength={100} onChange={set('sellerSku')} />
+              <OptionSelects product={product} form={form} onChange={setOption} error={errors.combo} />
+              <Input label="SKU" value={form.sellerSku} maxLength={100} error={errors.sellerSku} onChange={(e) => { setErrors({}); set('sellerSku')(e); }} />
               <div className="seller-form__row">
                 <Input label={t('seller.productForm.price')} inputMode="numeric" value={form.priceMinor} onChange={(e) => set('priceMinor')(digits(e.target.value))} />
                 <Input label={t('seller.productForm.stock')} inputMode="numeric" value={form.initialStock} onChange={(e) => set('initialStock')(digits(e.target.value))} />
@@ -183,6 +258,21 @@ function VariantTable({ product, onAction, busy }) {
         </div>
       </Dialog>
     </>
+  );
+}
+
+/** Ô chọn size / màu — chỉ gồm các giá trị đã khai báo khi tạo sản phẩm (backend không cho thêm giá trị mới). */
+function OptionSelects({ product, form, onChange, error }) {
+  const { t } = useLanguage();
+  return (
+    <div className="variant-options">
+      <div className="seller-form__row">
+        {product.options.map((option) => (
+          <Select key={option.type} label={option.displayName} options={option.values.map((v) => ({ id: v.code, name: v.label }))} value={form[option.type] ?? ''} onChange={onChange(option.type)} className={error ? 'field--error' : ''} />
+        ))}
+      </div>
+      {error ? <p className="field__error" role="alert"><Icon name="alert" size={16} />{error}</p> : <p className="cell-sub">{t('seller.variantTable.optionsHint')}</p>}
+    </div>
   );
 }
 

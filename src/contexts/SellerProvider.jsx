@@ -85,6 +85,19 @@ export function SellerProvider({ children }) {
   const permissions = shop?.myPermissions ?? [];
   const can = useCallback((permission) => (shop?.myPermissions ?? []).includes(permission), [shop]);
   const roles = shop?.myRoles ?? [];
+  // Khả năng đăng ký shop mới. BE chỉ cho mỗi tài khoản được duyệt mở shop 1 lần (SELLER_ALREADY_APPROVED),
+  // kể cả khi shop đó đã đóng; và chỉ 1 hồ sơ đang làm dở (SELLER_ONBOARDING_ACTIVE_EXISTS).
+  //   'pending'  hồ sơ đang chờ duyệt      'continue'  hồ sơ nháp / bị từ chối -> điền tiếp
+  //   'owner'    đã là chủ shop (mọi trạng thái) -> không đăng ký thêm     'new'  được đăng ký
+  const ownedShops = useMemo(() => shops.filter((item) => (item.myRoles ?? []).includes('SHOP_OWNER')), [shops]);
+  const registration =
+    onboarding?.status === 'PENDING_REVIEW'
+      ? 'pending'
+      : ['DRAFT', 'REJECTED'].includes(onboarding?.status)
+        ? 'continue'
+        : ownedShops.length > 0
+          ? 'owner'
+          : 'new';
   const value = useMemo(
     () => ({
       shops,
@@ -95,12 +108,14 @@ export function SellerProvider({ children }) {
       can,
       isOwner: roles.includes('SHOP_OWNER'),
       onboarding,
+      registration,
+      ownedShops,
       status,
       selectShop: setShopId,
       refreshShops,
       refreshOnboarding,
     }),
-    [shops, shop, roles, permissions, can, onboarding, status, refreshShops, refreshOnboarding],
+    [shops, shop, roles, permissions, can, onboarding, registration, ownedShops, status, refreshShops, refreshOnboarding],
   );
 
   return <SellerContext.Provider value={value}>{children}</SellerContext.Provider>;

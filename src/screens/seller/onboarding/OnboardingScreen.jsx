@@ -32,6 +32,8 @@ const ERROR_KEYS = {
   SELLER_ONBOARDING_INCOMPLETE: 'seller.errors.incomplete',
   SELLER_ONBOARDING_NOT_EDITABLE: 'seller.errors.notEditable',
   SHIPPING_PROVIDER_REQUIRED: 'seller.errors.providerRequired',
+  SELLER_ALREADY_APPROVED: 'seller.errors.alreadyApproved',
+  SELLER_ONBOARDING_ACTIVE_EXISTS: 'seller.errors.onboardingExists',
 };
 
 /**
@@ -43,7 +45,7 @@ function OnboardingScreen({ onNotify }) {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { onboarding, refreshOnboarding } = useSeller();
+  const { onboarding, refreshOnboarding, registration, ownedShops } = useSeller();
   const progress = onboardingProgress(onboarding);
   const firstTodo = STEPS.find((step) => !progress[step]) ?? 'policies';
   const [step, setStep] = useState(onboarding ? firstTodo : 'shop');
@@ -68,6 +70,23 @@ function OnboardingScreen({ onNotify }) {
   useEffect(() => {
     if (step === 'policies') loadPolicies().catch(() => {});
   }, [step, loadPolicies]);
+
+  // Đã là chủ shop (kể cả shop đã đóng) và không có hồ sơ dở: BE sẽ từ chối tạo hồ sơ mới
+  // (SELLER_ALREADY_APPROVED) -> báo ngay, không để người dùng điền cả form rồi mới lỗi.
+  if (registration === 'owner') {
+    return (
+      <SellerPage title={t('seller.onboarding.title')} back={{ to: '/seller/shops', label: t('seller.nav.shops') }}>
+        <div className="account-card">
+          <EmptyState
+            icon="store"
+            title={t('seller.onboarding.ownerTitle')}
+            text={t('seller.shops.oneShopLimit', { name: ownedShops[0]?.name ?? '' })}
+            action={<Button as={Link} to="/seller/shops">{t('seller.nav.shops')}</Button>}
+          />
+        </div>
+      </SellerPage>
+    );
+  }
 
   const editable = !onboarding || ['DRAFT', 'REJECTED'].includes(onboarding.status);
   if (!editable) {
