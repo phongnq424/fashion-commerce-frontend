@@ -37,8 +37,9 @@ const marketEn = {
       INSUFFICIENT_STOCK: 'An item does not have enough stock.',
       PRICE_CHANGED: 'An item changed its price.',
     },
-    paymentMethods: { COD: 'Cash on delivery (COD)', MOMO: 'MoMo wallet', ZALOPAY: 'ZaloPay', VNPAY: 'VNPay' },
+    paymentMethods: { COD: 'Cash on delivery (COD)', MOMO: 'MoMo wallet', ZALOPAY: 'ZaloPay', VNPAY: 'VNPay', VIETQR: 'VietQR bank transfer' },
     paymentMethodsDesc: {
+      VIETQR: 'Scan and wait for bank confirmation. The shop processes your order after payment.',
       COD: 'Pay cash to the courier.',
       MOMO: 'You will be redirected to MoMo.',
       ZALOPAY: 'You will be redirected to ZaloPay.',
@@ -185,6 +186,7 @@ const marketEn = {
       },
       navGroups: { overview: 'Overview', sellers: 'Sellers', operations: 'Operations', finance: 'Finance', system: 'System' },
       nav: {
+        vietqrCases: 'VietQR payments',
         dashboard: 'Overview',
         sellerReviews: 'Seller applications',
         shops: 'Shops',
@@ -246,9 +248,9 @@ const marketEn = {
       },
       settlements: {
         title: 'Releases',
-        subtitle: 'Automatic COD releases to shops. Each order is released at most once.',
+        subtitle: 'Automatic COD and prepaid releases to shops. Each order is released at most once.',
         run: 'Run check now',
-        ran: 'Completed {completedOrders} expired orders and released {released}.',
+        ran: 'Completed {completedOrders} expired orders, released {released}, and credited {creditedSimulated} earlier simulated releases.',
       },
       view: 'View',
       approve: 'Approve',

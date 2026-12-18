@@ -507,7 +507,7 @@ const sellerEn = {
       empty: 'No COD records.',
       releases: {
         title: 'Releases',
-        text: 'The system releases each order once, when COD is reconciled, the order is completed, the claim window has ended (or the buyer confirmed) and no return or dispute is open.',
+        text: 'Each delivered, completed order is released once after buyer receipt confirmation or the claim deadline, with no open return, dispute or payment review. COD must be reconciled; VietQR must be paid. Test orders also credit the shop balance for the demo payout flow.',
         empty: 'No releases yet.',
         columns: { order: 'Order', collected: 'Collected', refunded: 'Refunded', net: 'Net', reason: 'Basis', ledger: 'Ledger', at: 'Released' },
         reasons: { BUYER_CONFIRMED: 'Buyer confirmed', CLAIM_WINDOW_EXPIRED: 'Claim window ended' },

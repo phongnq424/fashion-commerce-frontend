@@ -34,6 +34,11 @@ export const ADMIN_ROLES = ['PLATFORM_ADMIN', 'PLATFORM_MODERATOR', 'PLATFORM_SU
 export const isPlatformStaff = (user) => (user?.roles ?? []).some((role) => ADMIN_ROLES.includes(role));
 
 export const PAGE = 20;
+export const getVietQrCases = ({ status = 'OPEN', limit = PAGE, offset = 0 } = {}) =>
+  apiClient.get(`/admin/payments/vietqr/cases?${new URLSearchParams({ status, limit, offset })}`);
+export const getVietQrRefundAccount = id => apiClient.get(`/admin/payments/vietqr/cases/${encodeURIComponent(id)}/refund-account`);
+export const resolveVietQrCase = (id, note, refundReference) =>
+  apiClient.post(`/admin/payments/vietqr/cases/${encodeURIComponent(id)}/resolve`, { note: note.trim(), refundReference: refundReference?.trim() || null });
 const enc = encodeURIComponent;
 const qs = (params) => {
   const query = new URLSearchParams();

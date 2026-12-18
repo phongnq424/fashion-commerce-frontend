@@ -33,6 +33,7 @@ const NAV_GROUPS = [
     id: 'finance',
     items: [
       { id: 'cod', to: '/cod', icon: 'wallet', badge: 'cod' },
+      { id: 'vietqrCases', to: '/vietqr-cases', icon: 'wallet' },
       { id: 'settlements', to: '/settlements', icon: 'card' },
       { id: 'payouts', to: '/payouts', icon: 'card', badge: 'payouts' },
       { id: 'bankAccounts', to: '/bank-accounts', icon: 'shield', badge: 'bankAccounts' },

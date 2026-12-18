@@ -510,7 +510,7 @@ const sellerVi = {
       empty: 'Không có khoản thu hộ nào.',
       releases: {
         title: 'Giải ngân',
-        text: 'Hệ thống giải ngân một lần cho mỗi đơn khi COD đã đối soát, đơn đã hoàn tất, hết hạn khiếu nại (hoặc khách đã xác nhận) và không có trả hàng/tranh chấp đang mở.',
+        text: 'Hệ thống giải ngân một lần khi đơn đã giao và hoàn tất, khách đã xác nhận nhận hàng hoặc hết hạn khiếu nại, không còn yêu cầu trả hàng, tranh chấp hay thanh toán cần kiểm tra. COD cần đối soát; VietQR cần đã thanh toán. Dữ liệu Test vẫn cộng số dư shop để demo rút tiền.',
         empty: 'Chưa có khoản giải ngân nào.',
         columns: { order: 'Đơn', collected: 'Đã thu', refunded: 'Đã hoàn', net: 'Thực nhận', reason: 'Căn cứ', ledger: 'Ghi sổ', at: 'Thời điểm' },
         reasons: { BUYER_CONFIRMED: 'Khách xác nhận đã nhận', CLAIM_WINDOW_EXPIRED: 'Hết hạn khiếu nại' },

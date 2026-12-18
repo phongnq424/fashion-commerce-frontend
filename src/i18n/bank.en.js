@@ -24,7 +24,7 @@ const bankEn = {
     },
     buyer: {
       title: 'Refund account',
-      hint: 'Cash-on-delivery (COD) orders are refunded by bank transfer to this account.',
+      hint: 'COD and VietQR refunds are transferred to this account after verification.',
       required: 'Please save a refund account before submitting the request.',
     },
     refund: {

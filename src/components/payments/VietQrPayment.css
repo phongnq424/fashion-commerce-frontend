@@ -1,0 +1,11 @@
+.qr-payment { display: grid; justify-items: start; gap: 12px; }
+.qr-payment__amount { margin: 0; font-size: 1.75rem; font-weight: 700; color: var(--color-brand); }
+.qr-payment__timer { padding: 8px 14px; border-radius: var(--radius-sm); background: var(--color-surface-muted); font-variant-numeric: tabular-nums; }
+.qr-payment__image { width: min(320px, 100%); height: auto; justify-self: center; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: white; }
+.qr-payment__bank { display: grid; gap: 12px; width: 100%; margin: 0; }
+.qr-payment__bank > div { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr); gap: 12px; }
+.qr-payment__bank dt { color: var(--color-text-muted); }
+.qr-payment__bank dd { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; overflow-wrap: anywhere; }
+.qr-payment__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.qr-payment .seller-note { margin: 0; }
+@media (max-width: 480px) { .qr-payment__bank > div { grid-template-columns: minmax(0, 1fr); gap: 4px; } }

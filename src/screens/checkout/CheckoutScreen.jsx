@@ -3,6 +3,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import Logo from '../../components/layout/Logo';
 import Icon from '../../components/common/Icon';
 import Button from '../../components/common/Button';
+import VietQrPayment from '../../components/payments/VietQrPayment';
 import CheckoutSteps from './components/CheckoutSteps';
 import AddressStep from './components/AddressStep';
 import PaymentStep from './components/PaymentStep';
@@ -111,6 +112,10 @@ function CheckoutScreen({ onNotify }) {
     window.scrollTo(0, 0);
   };
 
+  const updatePaidOrder = useCallback(order => {
+    setPlacedOrder(current => current ? { ...current, order } : current);
+  }, []);
+
   if (!user) {
     return (
       <div className="checkout">
@@ -180,7 +185,9 @@ function CheckoutScreen({ onNotify }) {
 
       <div className="checkout__main">
         {placedOrder ? (
-          <OrderSuccess order={placedOrder.order} />
+          placedOrder.order.paymentMethod === 'VIETQR' && (placedOrder.order.payment?.status !== 'PAID' || placedOrder.order.status === 'CANCELLED')
+            ? <VietQrPayment order={placedOrder.order} onPaid={updatePaidOrder} onCancelled={updatePaidOrder} />
+            : <OrderSuccess order={placedOrder.order} />
         ) : (
           <>
             <CheckoutSteps current={step} onStepChange={goToStep} />

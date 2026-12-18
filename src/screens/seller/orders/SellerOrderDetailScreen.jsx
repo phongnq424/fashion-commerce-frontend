@@ -33,6 +33,7 @@ import SellerPage from '../components/SellerPage';
 const STEPS = ['PENDING_CONFIRMATION', 'PROCESSING', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED', 'COMPLETED'];
 
 const ERROR_KEYS = {
+  ORDER_PAYMENT_REQUIRED: 'vietqr.paymentRequired',
   SHOP_ORDER_NOT_CONFIRMABLE: 'seller.orders.errors.notConfirmable',
   SHOP_ORDER_NOT_CANCELLABLE: 'seller.orders.errors.notCancellable',
   SHOP_ORDER_NOT_READY: 'seller.orders.errors.notReady',

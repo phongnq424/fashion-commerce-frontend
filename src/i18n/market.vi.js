@@ -39,8 +39,9 @@ const marketVi = {
       INSUFFICIENT_STOCK: 'Có sản phẩm không đủ số lượng.',
       PRICE_CHANGED: 'Có sản phẩm đã đổi giá.',
     },
-    paymentMethods: { COD: 'Thanh toán khi nhận hàng (COD)', MOMO: 'Ví MoMo', ZALOPAY: 'ZaloPay', VNPAY: 'VNPay' },
+    paymentMethods: { COD: 'Thanh toán khi nhận hàng (COD)', MOMO: 'Ví MoMo', ZALOPAY: 'ZaloPay', VNPAY: 'VNPay', VIETQR: 'Chuyển khoản VietQR' },
     paymentMethodsDesc: {
+      VIETQR: 'Quét QR và chờ ngân hàng xác nhận. Shop chỉ xử lý khi đơn đã thanh toán.',
       COD: 'Trả tiền mặt cho nhân viên giao hàng.',
       MOMO: 'Chuyển sang trang MoMo để thanh toán.',
       ZALOPAY: 'Chuyển sang trang ZaloPay để thanh toán.',
@@ -184,6 +185,7 @@ const marketVi = {
       },
       navGroups: { overview: 'Tổng quan', sellers: 'Người bán', operations: 'Vận hành', finance: 'Tài chính', system: 'Hệ thống' },
       nav: {
+        vietqrCases: 'Giao dịch VietQR',
         dashboard: 'Tổng quan',
         sellerReviews: 'Duyệt hồ sơ bán hàng',
         shops: 'Shop',
@@ -247,7 +249,7 @@ const marketVi = {
         title: 'Giải ngân',
         subtitle: 'Kết quả giải ngân tự động cho shop. Mỗi đơn chỉ được giải ngân một lần.',
         run: 'Chạy kiểm tra ngay',
-        ran: 'Đã hoàn tất {completedOrders} đơn hết hạn khiếu nại và giải ngân {released} đơn.',
+        ran: 'Đã hoàn tất {completedOrders} đơn hết hạn khiếu nại, giải ngân {released} đơn và ghi số dư cho {creditedSimulated} khoản mô phỏng cũ.',
       },
       view: 'Xem',
       approve: 'Duyệt',

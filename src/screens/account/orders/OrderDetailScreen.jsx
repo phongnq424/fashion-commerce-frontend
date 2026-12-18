@@ -4,6 +4,7 @@ import Button from '../../../components/common/Button';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
 import StatusBadge from '../../../components/common/StatusBadge';
+import VietQrPayment from '../../../components/payments/VietQrPayment';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { formatAddressLine } from '../../../services/addressService';
@@ -122,6 +123,7 @@ function OrderDetailScreen({ onNotify }) {
   };
 
   const crumbs = [{ label: t('orders.title'), to: '/account/orders' }, { label: order ? `#${order.orderNumber}` : '…' }];
+  const updatePaymentOrder = useCallback(updated => setOrder(updated), []);
 
   if (status !== 'success') {
     return (
@@ -171,6 +173,9 @@ function OrderDetailScreen({ onNotify }) {
         {t('orderDetail.backToList')}
       </Link>
 
+      {order.paymentMethod === 'VIETQR' && order.payment && (order.payment.status !== 'PAID' || order.status === 'CANCELLED') && (
+        <VietQrPayment order={order} onPaid={updatePaymentOrder} onCancelled={updatePaymentOrder} />
+      )}
       {/* ----- Thanh tiến trình ----- */}
       <div className="account-card">
         {cancelled ? (

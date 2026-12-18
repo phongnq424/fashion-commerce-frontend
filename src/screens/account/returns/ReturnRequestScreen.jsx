@@ -61,7 +61,7 @@ function ReturnRequestScreen({ onNotify }) {
         if (!active) return;
         const found = order.shops?.find((shop) => shop.id === shopOrderId);
         // Đơn COD hoàn tiền bằng chuyển khoản -> cần tài khoản nhận hoàn tiền của người mua
-        const account = found && order.paymentMethod === 'COD' ? await getMyBankAccount() : null;
+        const account = found && ['COD', 'VIETQR'].includes(order.paymentMethod) ? await getMyBankAccount() : null;
         if (!active) return;
         setBankAccount(account);
         setShopOrder(found ? { ...found, orderNumber: order.orderNumber, orderId: order.id, paymentMethod: order.paymentMethod } : null);
@@ -80,8 +80,8 @@ function ReturnRequestScreen({ onNotify }) {
     return one.length ? one : items;
   }, [shopOrder, orderItemId]);
   const returnQuantity = selected.reduce((sum, item) => sum + item.quantity, 0);
-  const isCod = shopOrder?.paymentMethod === 'COD';
-  const needsBankAccount = isCod && (!bankAccount || bankAccount.status === 'REJECTED');
+  const bankRefund = ['COD', 'VIETQR'].includes(shopOrder?.paymentMethod);
+  const needsBankAccount = bankRefund && (!bankAccount || bankAccount.status === 'REJECTED');
   const saveBankAccount = async (value) => {
     setBankAccount(await saveMyBankAccount(value));
     setError('');
@@ -222,7 +222,7 @@ function ReturnRequestScreen({ onNotify }) {
               />
             </section>
 
-            {isCod && (
+            {bankRefund && (
               <section className="account-card">
                 <h2 className="account-card__title return-form__step">
                   <span className="return-form__num">4</span>

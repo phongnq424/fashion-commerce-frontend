@@ -7,6 +7,43 @@ import { imageColorCode, imageColorValueId, priceError, validateVariantMatrix } 
 import { sellerRegistrationState } from '../utils/sellerRegistration.js';
 
 // Exercise the real service code with a transport stub, without browser/Vite globals.
+test('VietQR countdown uses backend clock and never extends expiry after refresh', () => {
+  const { paymentSecondsLeft, isTerminalQr } = service('./vietQrService.js', ['paymentSecondsLeft', 'isTerminalQr']);
+  const now=Date.parse('2026-12-18T00:00:00Z');
+  assert.equal(paymentSecondsLeft('2026-12-18T00:10:00Z', 0, now), 600);
+  assert.equal(paymentSecondsLeft('2026-12-18T00:10:00Z', 30000, now), 570);
+  assert.equal(paymentSecondsLeft('2026-12-18T00:10:00Z', 0, now+601000), 0);
+  assert.equal(paymentSecondsLeft(null, 0, now), 0);
+  assert.equal(isTerminalQr({ status: 'PENDING' }), false);
+  for(const status of ['PAID','CANCELLED','EXPIRED','FAILED']) assert.equal(isTerminalQr({ status }), true);
+  assert.equal(isTerminalQr({ status: 'PAID', orderStatus: 'CANCELLED' }), true);
+});
+
+test('VietQR browser APIs only read payment state and preserve abort signals', async () => {
+  const calls=[], signal=new AbortController().signal;
+  const apiClient={get:async(path,options)=>{calls.push({path,options});return {status:'PENDING'};}};
+  const {getVietQr,getVietQrStatus}=service('./vietQrService.js',['getVietQr','getVietQrStatus'],{apiClient});
+  assert.equal((await getVietQr('payment /id',signal)).status,'PENDING');
+  await getVietQrStatus('id',signal);
+  assert.equal(calls[0].path,'/payments/payment%20%2Fid/vietqr');
+  assert.equal(calls[1].path,'/payments/id/vietqr/status');
+  assert.equal(calls[0].options.signal,signal);
+});
+
+test('finance resolves QR cases with refund evidence without marking the order paid', async () => {
+  const calls=[];
+  const apiClient={get:async path=>calls.push({path}),post:async(path,body)=>calls.push({path,body})};
+  const {getVietQrCases,getVietQrRefundAccount,resolveVietQrCase}=service('../../admin/src/services/platformService.js',['getVietQrCases','getVietQrRefundAccount','resolveVietQrCase'],{apiClient});
+  await getVietQrCases({status:'OPEN',limit:20,offset:0});
+  await getVietQrRefundAccount('case/id');
+  await resolveVietQrCase('case/id','  Bank refund completed  ',' FT-123 ');
+  assert.equal(calls[0].path,'/admin/payments/vietqr/cases?status=OPEN&limit=20&offset=0');
+  assert.equal(calls[1].path,'/admin/payments/vietqr/cases/case%2Fid/refund-account');
+  assert.equal(calls[2].path,'/admin/payments/vietqr/cases/case%2Fid/resolve');
+  assert.equal(calls[2].body.refundReference,'FT-123');
+  assert.equal(calls[2].body.note,'Bank refund completed');
+});
+
 function service(path, exports, dependencies = {}) {
   const filename = fileURLToPath(new URL(path, import.meta.url));
   const source = readFileSync(filename, 'utf8')

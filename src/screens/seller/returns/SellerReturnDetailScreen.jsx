@@ -155,6 +155,7 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
             <Icon name="card" size={18} />
             {t('seller.returns.panel.refundTitle')}
           </h2>
+          {data.paymentMethod === 'VIETQR' ? <p className="seller-note">{t('vietqr.sellerRefund')}</p> : <>
           <p><strong>{t('bank.refund.title')}</strong></p>
           {buyerAccount ? (
             <BankAccountForm account={buyerAccount} canEdit={false} compact />
@@ -186,6 +187,7 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
               <span>{t('seller.returns.errors.codNotCollected')}</span>
             </p>
           )}
+          </>}
         </section>
       )}
 

@@ -5,6 +5,32 @@
 // Tên trạng thái khớp đúng giá trị backend trả về (orders.status, shop_orders.status, ...).
 // =====================================================================
 const buyerVi = {
+  vietqr: {
+    refunded: 'Đơn đã hủy — đã ghi nhận hoàn tiền', refundedText: 'Tài chính đã ghi nhận hoàn tiền cho các phần đơn bị hủy. Liên hệ hỗ trợ nếu bạn chưa nhận được tiền.',
+    sellerRefund: 'Đơn đã trả bằng VietQR: sau khi shop nhận hàng trả, bộ phận tài chính của sàn xử lý hoàn tiền. Shop không xác nhận hoàn COD cho đơn này.',
+    title: 'Quét VietQR để thanh toán', paid: 'Đã thanh toán', expired: 'Đã kết thúc thời gian thanh toán',
+    order: 'Đơn {order}', remaining: 'Thời gian còn lại', bank: 'Ngân hàng', account: 'Số tài khoản', holder: 'Chủ tài khoản', content: 'Nội dung chuyển khoản',
+    imageAlt: 'Mã VietQR thanh toán đơn hàng', copy: 'Sao chép', copied: 'Đã sao chép', download: 'Mở ảnh QR để lưu',
+    instructions: 'Mở ứng dụng ngân hàng và quét mã, hoặc tải ảnh QR để quét trên cùng điện thoại. Giữ nguyên số tiền và nội dung chuyển khoản.',
+    automatic: 'Sau khi nhận xác nhận từ ngân hàng, hệ thống tự cập nhật đã thanh toán và chuyển đơn cho shop xác nhận. Không cần gửi ảnh chuyển khoản.',
+    sandbox: 'Đây là mã ở môi trường thử nghiệm. Không chuyển tiền thật vào mã này.',
+    connectionError: 'Chưa kiểm tra được thanh toán. Hệ thống sẽ thử lại; nếu bạn đã chuyển tiền, đừng chuyển thêm lần nữa.',
+    review: 'Có giao dịch cần kiểm tra hoặc hoàn tiền. Bộ phận tài chính sẽ xử lý; không chuyển thêm tiền khi chưa được hướng dẫn.',
+    retryHint: 'Chưa tải được mã QR. Bạn có thể tải lại trước khi hết hạn.', reload: 'Tải lại mã / kiểm tra thanh toán',
+    expiredText: 'Không tiếp tục chuyển khoản cho mã đã kết thúc. Nếu chưa trả tiền, bạn có thể đặt đơn mới. Tiền đến sau hạn sẽ được kiểm tra để xử lý hoàn tiền.',
+    refundPending: 'Đơn đã hủy — chờ xử lý hoàn tiền', refundText: 'Đơn đã nhận thanh toán nhưng bị hủy. Khoản cần hoàn đã được chuyển cho bộ phận tài chính kiểm tra.',
+    cancel: 'Hủy thanh toán', cancelReason: 'Khách hủy khi đang thanh toán VietQR', viewOrder: 'Xem chi tiết đơn', paymentRequired: 'Cần chờ xác nhận thanh toán trước khi shop xác nhận hoặc chuẩn bị đơn.',
+    admin: {
+      refundInstruction: 'Chuyển khoản hoàn đúng số tiền vào tài khoản người mua đã được xác minh bên dưới. Chỉ ghi nhận sau khi chuyển thành công; app không tự chuyển tiền.',
+      testRefund: 'Đây là dữ liệu Test. Nhập tham chiếu hoàn tiền thử nghiệm để demo; khoản hoàn được tính khi hệ thống giải ngân vào số dư shop trong app.',
+      refundReference: 'Mã giao dịch hoàn tiền đã thực hiện',
+      title: 'Giao dịch VietQR cần xử lý', subtitle: 'Kiểm tra tiền đến muộn, sai số tiền, chuyển trùng và khoản cần hoàn khi hủy đơn.',
+      note: 'Ghi rõ kết quả kiểm tra, mã chuyển khoản hoàn tiền nếu có. Thao tác này không đánh dấu đơn đã thanh toán và không tự chuyển tiền.',
+      reason: { UNMATCHED_TRANSFER: 'Chưa tìm được đơn', ENVIRONMENT_MISMATCH: 'Sai môi trường thanh toán', ACCOUNT_MISMATCH: 'Sai tài khoản nhận', CONTENT_MISMATCH: 'Sai nội dung chuyển khoản', AMOUNT_MISMATCH: 'Sai số tiền', EXTRA_PAYMENT: 'Chuyển tiền thêm lần nữa', LATE_OR_CANCELLED_PAYMENT: 'Tiền đến sau hạn / đơn đã hủy', INVENTORY_REVIEW: 'Cần kiểm tra tồn kho', CANCELLED_PAID_ORDER: 'Đơn đã hủy cần hoàn tiền', RETURN_REFUND_REQUIRED: 'Shop đã nhận hàng trả — sàn cần hoàn tiền' },
+      open: 'Chưa xử lý', resolved: 'Đã xử lý', resolve: 'Ghi nhận đã xử lý', saved: 'Đã lưu kết quả xử lý.', empty: 'Không có giao dịch trong trạng thái này.',
+      outcome: 'Kết quả xử lý (ít nhất 10 ký tự)', reference: 'Tham chiếu giao dịch', order: 'Đơn hàng', amount: 'Số tiền', time: 'Thời điểm',
+    },
+  },
   common: {
     cancel: 'Hủy',
     save: 'Lưu',
@@ -495,6 +521,7 @@ const buyerVi = {
     EXPIRED: 'Hết hạn',
   },
   paymentMethod: {
+    VIETQR: 'Chuyển khoản VietQR',
     COD: 'Thanh toán khi nhận hàng',
     MOMO: 'Ví MoMo',
     ZALOPAY: 'ZaloPay',

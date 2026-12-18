@@ -1,5 +1,29 @@
 // English text for buyer pages. Merged into en.js in i18n/index.js (same keys as buyer.vi.js).
 const buyerEn = {
+  vietqr: {
+    refunded: 'Cancelled order — refund recorded', refundedText: 'Finance recorded refunds for the cancelled shop orders. Contact support if the transfer has not arrived.',
+    sellerRefund: 'This order was prepaid by VietQR. After the shop receives the return, platform finance handles the bank refund. Do not record a COD refund.',
+    title: 'Scan VietQR to pay', paid: 'Payment received', expired: 'Payment window ended', order: 'Order {order}', remaining: 'Time remaining',
+    bank: 'Bank', account: 'Account number', holder: 'Account holder', content: 'Transfer description', imageAlt: 'VietQR for this order',
+    copy: 'Copy', copied: 'Copied', download: 'Open QR image to save', instructions: 'Scan with your banking app, or download the image to scan on this phone. Keep the exact amount and description.',
+    automatic: 'Once the bank confirms payment, the app updates automatically and asks the shop to confirm your order. No transfer screenshot is needed.',
+    sandbox: 'This QR is for the test environment. Do not send real money to it.',
+    connectionError: 'Payment status is temporarily unavailable. We will retry. If you already paid, do not send another transfer.',
+    review: 'A transfer needs review or a refund. Finance will check it; do not transfer again without guidance.',
+    retryHint: 'The QR could not be loaded. Retry before it expires.', reload: 'Reload QR / check payment',
+    expiredText: 'Do not pay an ended QR. If unpaid, place a new order. Late transfers will be reviewed for refund handling.',
+    refundPending: 'Order cancelled — refund review pending', refundText: 'This order received payment but was cancelled. Finance has a refund review case.',
+    cancel: 'Cancel payment', cancelReason: 'Buyer cancelled VietQR checkout', viewOrder: 'View order', paymentRequired: 'Wait for verified payment before confirming or preparing this order.',
+    admin: {
+      refundInstruction: 'Refund the exact amount to the verified buyer account below. Record completion only after the transfer succeeds; this app does not transfer money.',
+      testRefund: 'Test data. Enter a demo refund reference; the refund is accounted for when the system credits the shop balance in the app.',
+      refundReference: 'Completed bank refund reference',
+      title: 'VietQR payment cases', subtitle: 'Review late, incorrect and duplicate transfers, and refunds due after cancellation.',
+      note: 'Record the outcome and refund transfer reference where applicable. This does not mark orders paid or transfer money automatically.',
+      reason: { UNMATCHED_TRANSFER: 'Unmatched order', ENVIRONMENT_MISMATCH: 'Wrong environment', ACCOUNT_MISMATCH: 'Wrong account', CONTENT_MISMATCH: 'Wrong description', AMOUNT_MISMATCH: 'Incorrect amount', EXTRA_PAYMENT: 'Additional payment', LATE_OR_CANCELLED_PAYMENT: 'Late or cancelled payment', INVENTORY_REVIEW: 'Inventory review', CANCELLED_PAID_ORDER: 'Cancelled order awaiting refund', RETURN_REFUND_REQUIRED: 'Returned merchandise awaiting platform refund' },
+      open: 'Open', resolved: 'Resolved', resolve: 'Record resolution', saved: 'Resolution saved.', empty: 'No matching cases.', outcome: 'Outcome (at least 10 characters)', reference: 'Transfer reference', order: 'Order', amount: 'Amount', time: 'Created',
+    },
+  },
   common: { cancel: 'Cancel', save: 'Save', saving: 'Saving…', edit: 'Edit', delete: 'Delete', loadMore: 'Load more' },
 
   checkout: {
@@ -448,7 +472,7 @@ const buyerEn = {
     CANCELLED: 'Cancelled',
     EXPIRED: 'Expired',
   },
-  paymentMethod: { COD: 'Cash on delivery', MOMO: 'MoMo wallet', ZALOPAY: 'ZaloPay', VNPAY: 'VNPay', BANK: 'Bank transfer', CARD: 'ATM / Visa / Mastercard' },
+  paymentMethod: { COD: 'Cash on delivery', MOMO: 'MoMo wallet', ZALOPAY: 'ZaloPay', VNPAY: 'VNPay', VIETQR: 'VietQR bank transfer', BANK: 'Bank transfer', CARD: 'ATM / Visa / Mastercard' },
   returnStatus: {
     REQUESTED: 'Requested',
     APPROVED: 'Approved',

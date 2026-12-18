@@ -39,6 +39,7 @@ export function getNotificationLink(notification) {
   if (type.startsWith('SHOP_PAYOUT_')) return `/seller/finance${shopQuery}`;
   if (type.startsWith('SELLER_ONBOARDING_')) return '/seller/register/status';
   if (type.startsWith('SHOP_MEMBER_') || type.startsWith('SHOP_OWNERSHIP_')) return '/seller/invitations';
+  if (type === 'ORDER_PAID' && payload.shopOrderId) return `/seller/orders/${encodeURIComponent(payload.shopOrderId)}${shopQuery}`;
   if (payload.orderId) return `/account/orders/${encodeURIComponent(payload.orderId)}`;
   if (payload.productId) return `/product/${encodeURIComponent(payload.productId)}${type.startsWith('REVIEW') ? '#reviews' : ''}`;
   return null;

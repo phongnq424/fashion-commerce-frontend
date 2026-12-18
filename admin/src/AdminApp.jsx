@@ -21,6 +21,7 @@ import ShipmentDetailScreen from './screens/shipping/ShipmentDetailScreen';
 import ShippingDisputeScreen from './screens/shipping/ShippingDisputeScreen';
 import CodOperationsScreen from './screens/cod/CodOperationsScreen';
 import SettlementScreen from './screens/settlements/SettlementScreen';
+import VietQrCasesScreen from './screens/payments/VietQrCasesScreen';
 
 /**
  * BẢNG ĐỊNH TUYẾN TRANG QUẢN TRỊ (gốc "/" của app 5174)
@@ -64,6 +65,7 @@ function AdminApp() {
           <Route path="shipping-disputes" element={<ShippingDisputeScreen onNotify={notify} />} />
           <Route path="cod" element={<CodOperationsScreen onNotify={notify} />} />
           <Route path="settlements" element={<SettlementScreen onNotify={notify} />} />
+          <Route path="vietqr-cases" element={<VietQrCasesScreen onNotify={notify} />} />
           <Route path="users" element={<UserListScreen onNotify={notify} />} />
           <Route path="roles" element={<RoleListScreen onNotify={notify} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

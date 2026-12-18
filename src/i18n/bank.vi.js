@@ -25,7 +25,7 @@ const bankVi = {
     },
     buyer: {
       title: 'Tài khoản nhận hoàn tiền',
-      hint: 'Đơn thanh toán khi nhận hàng (COD) được hoàn tiền bằng chuyển khoản vào tài khoản này.',
+      hint: 'Tiền hoàn của đơn COD hoặc VietQR được chuyển vào tài khoản này sau khi được xác minh.',
       required: 'Vui lòng lưu tài khoản nhận hoàn tiền trước khi gửi yêu cầu.',
     },
     refund: {
