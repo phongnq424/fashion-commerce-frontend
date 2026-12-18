@@ -66,42 +66,69 @@ function ShopListScreen() {
         </div>
       ) : (
         <ul className="shop-cards">
-          {shops.map((shop) => (
-            <li key={shop.id} className={`account-card shop-card ${shop.id === shopId ? 'shop-card--current' : ''}`}>
-              <div className="shop-card__head">
-                <ShopAvatar shop={shop} size={48} />
-                <div>
-                  <p className="shop-card__name">{shop.name}</p>
-                  <p className="cell-sub">/{shop.slug}</p>
+          {shops.map((shop) => {
+            const active = shop.status === 'ACTIVE';
+            const current = active && shop.id === shopId;
+            return (
+              <li key={shop.id} className={`account-card shop-card ${current ? 'shop-card--current' : ''} ${active ? '' : 'shop-card--inactive'}`}>
+                <div className="shop-card__head">
+                  <ShopAvatar shop={shop} size={52} />
+                  <div className="shop-card__title">
+                    <p className="shop-card__name" title={shop.name}>{shop.name}</p>
+                    <div className="shop-card__sub">
+                      <StatusBadge tone={statusTone(shop.status)}>{t(`seller.shopStatus.${shop.status}`)}</StatusBadge>
+                      <span className="cell-sub shop-card__slug">/{shop.slug}</span>
+                    </div>
+                  </div>
                 </div>
-                <StatusBadge tone={statusTone(shop.status)}>{t(`seller.shopStatus.${shop.status}`)}</StatusBadge>
-              </div>
-              <div className="role-chips">
-                {shop.myRoles.map((role) => (
-                  <span key={role} className={`role-chip ${role === 'SHOP_OWNER' ? 'role-chip--owner' : ''}`}>
-                    {t(`seller.roles.${role}`)}
-                  </span>
-                ))}
-              </div>
-              {shop.activatedAt && <p className="cell-sub">{t('seller.shops.activatedAt', { date: formatDateTime(shop.activatedAt, language) })}</p>}
-              <Button
-                variant={shop.id === shopId ? 'outline' : 'primary'}
-                fullWidth
-                disabled={shop.status !== 'ACTIVE'}
-                onClick={() => {
-                  selectShop(shop.id);
-                  navigate('/seller');
-                }}
-              >
-                {shop.status !== 'ACTIVE' ? t(`seller.shopStatus.${shop.status}`) : shop.id === shopId ? t('seller.shops.current') : t('seller.shops.enter')}
-              </Button>
-              {shop.myRoles.includes('SHOP_STAFF') && (
-                <Button variant="outline" fullWidth className="btn--danger-outline" onClick={() => setLeaving(shop)}>
-                  {t('seller.staff.leave')}
-                </Button>
-              )}
-            </li>
-          ))}
+
+                <dl className="shop-card__meta">
+                  <div>
+                    <dt><Icon name="user" size={14} />{t('seller.shops.role')}</dt>
+                    <dd>
+                      {shop.myRoles.map((role) => (
+                        <span key={role} className={`role-chip ${role === 'SHOP_OWNER' ? 'role-chip--owner' : ''}`}>
+                          {t(`seller.roles.${role}`)}
+                        </span>
+                      ))}
+                    </dd>
+                  </div>
+                  {shop.activatedAt && (
+                    <div>
+                      <dt><Icon name="calendar" size={14} />{t('seller.shops.openedOn')}</dt>
+                      <dd>{formatDateTime(shop.activatedAt, language)}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                <div className="shop-card__actions">
+                  {active ? (
+                    <Button
+                      variant={current ? 'outline' : 'primary'}
+                      fullWidth
+                      disabled={current}
+                      onClick={() => {
+                        selectShop(shop.id);
+                        navigate('/seller');
+                      }}
+                    >
+                      {current ? <><Icon name="check" size={16} /> {t('seller.shops.current')}</> : <>{t('seller.shops.enter')} <Icon name="arrowRight" size={16} /></>}
+                    </Button>
+                  ) : (
+                    <p className="shop-card__notice">
+                      <Icon name="lock" size={16} />
+                      <span>{t(`seller.shops.inactive.${shop.status}`, { defaultValue: t('seller.shops.inactive.CLOSED') })}</span>
+                    </p>
+                  )}
+                  {shop.myRoles.includes('SHOP_STAFF') && (
+                    <Button variant="ghost" fullWidth className="btn--danger-outline shop-card__leave" onClick={() => setLeaving(shop)}>
+                      <Icon name="logout" size={16} /> {t('seller.staff.leave')}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {/* Đã là chủ shop -> giải thích vì sao không có nút đăng ký (BE: mỗi tài khoản chỉ được duyệt mở 1 shop) */}

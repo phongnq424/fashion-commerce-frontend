@@ -151,6 +151,12 @@ const sellerVi = {
       activatedAt: 'Mở từ {date}',
       enter: 'Vào shop',
       current: 'Đang chọn',
+      role: 'Vai trò',
+      openedOn: 'Mở từ',
+      inactive: {
+        SUSPENDED: 'Shop đang bị tạm khóa, chưa thể vào quản lý. Liên hệ quản trị viên để được hỗ trợ.',
+        CLOSED: 'Shop đã đóng, không thể vào quản lý. Liên hệ quản trị viên nếu muốn mở lại.',
+      },
       invitationsHint: 'Được mời làm nhân viên hoặc nhận chuyển nhượng shop? Xem ở mục Lời mời.',
       oneShopLimit: 'Mỗi tài khoản chỉ được đăng ký mở 1 shop. Tài khoản này đã là chủ shop {name}, nên không thể đăng ký thêm shop mới.',
       reopenHint: 'Nếu shop đang bị tạm khoá hoặc đã đóng, hãy liên hệ quản trị viên để mở lại.',

@@ -148,6 +148,12 @@ const sellerEn = {
       activatedAt: 'Open since {date}',
       enter: 'Open shop',
       current: 'Selected',
+      role: 'Role',
+      openedOn: 'Open since',
+      inactive: {
+        SUSPENDED: 'This shop is suspended and cannot be managed right now. Contact an administrator for help.',
+        CLOSED: 'This shop is closed and cannot be managed. Contact an administrator to reopen it.',
+      },
       invitationsHint: 'Invited as staff or to take over a shop? See Invitations.',
       oneShopLimit: 'Each account can register only one shop. This account already owns {name}, so it cannot register another shop.',
       reopenHint: 'If the shop is suspended or closed, contact an administrator to reopen it.',
