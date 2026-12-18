@@ -119,6 +119,7 @@ function ShopSwitcher() {
                   type="button"
                   role="option"
                   aria-selected={item.id === shop.id}
+                  disabled={item.status !== 'ACTIVE'}
                   className="shop-switcher__item"
                   onClick={() => {
                     selectShop(item.id);
@@ -270,7 +271,11 @@ function SellerShell() {
             </nav>
           </aside>
           <main className="seller-main" id="main-content" tabIndex={-1}>
-            {status === 'loading' ? <div className="account-skeleton" /> : <Outlet />}
+            {status === 'loading' ? <div className="account-skeleton" /> : status === 'error' ? (
+              <div className="account-card"><EmptyState tone="error" title={t('account.loadError')}
+                text={t('seller.registration.UNAVAILABLE.text')}
+                action={<Button onClick={() => window.location.reload()}>{t('common.retry')}</Button>} /></div>
+            ) : <Outlet />}
           </main>
         </div>
       )}
@@ -285,8 +290,9 @@ function SellerShell() {
  * Mobile: menu trái thành ngăn trượt (nút ☰).
  */
 function SellerLayout() {
+  const { user } = useAuth();
   return (
-    <SellerProvider>
+    <SellerProvider key={user?.id ?? 'guest'}>
       <SellerShell />
     </SellerProvider>
   );

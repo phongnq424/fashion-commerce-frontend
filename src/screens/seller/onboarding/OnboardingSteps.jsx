@@ -6,6 +6,7 @@ import FieldSelect from '../../../components/common/FieldSelect';
 import Textarea from '../../../components/common/Textarea';
 import { STORAGE_KEYS } from '../../../constants/storageKeys';
 import { useAuth } from '../../../hooks/useAuth';
+import { sellerPolicyPage } from '../../../data/policyContent';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { getProvinces } from '../../../services/locationService';
 import { BUSINESS_TYPES, getOnboardingDocumentUrl, uploadApplicantShopImage, uploadOnboardingDocument } from '../../../services/seller/onboardingService';
@@ -602,6 +603,11 @@ export function PolicyStep({ policies, progress, saving, onSubmit, onBack, onGot
                 {!policy.required && <span className="account-muted"> ({t('market.onboarding.optional')})</span>}
               </strong>
               <span className="account-muted">{t('seller.onboarding.policyVersion', { version: policy.version })}</span>
+              {sellerPolicyPage(policy.version) && (
+                <a href={sellerPolicyPage(policy.version).path} target="_blank" rel="noreferrer" className="account-link">
+                  {t('policies.read')}
+                </a>
+              )}
             </span>
           </label>
         ))}

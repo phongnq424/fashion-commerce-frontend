@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import test from 'node:test';
+import { imageColorCode, imageColorValueId, priceError, validateVariantMatrix } from '../utils/productEditor.js';
+import { sellerRegistrationState } from '../utils/sellerRegistration.js';
 
 // Exercise the real service code with a transport stub, without browser/Vite globals.
 function service(path, exports, dependencies = {}) {
@@ -15,6 +17,81 @@ function service(path, exports, dependencies = {}) {
     URLSearchParams, console, Date, ...dependencies,
   }, { filename });
 }
+
+test('product colour images are independent of size and override filename guesses', () => {
+  const { mapProductDetailResponse } = service('../mappers/productMapper.js', ['mapProductDetailResponse'], { guessColorHex: () => null });
+  const product = {
+    id: 'product', name: 'Shirt', options: [{ type: 'COLOR', values: [{ id: 'red', code: 'DO', label: 'Đỏ' }, { id: 'blue', code: 'XANH', label: 'Xanh' }] }],
+    variants: [{ id: 'red-l', selections: { COLOR: 'DO', SIZE: 'L' }, priceMinor: 100000, availableQuantity: 3 }],
+    images: [{ id: 'red-photo', colorValueId: 'red', variantId: null, url: '/red.jpg', storageKey: 'blue-name.jpg', primary: true, sortOrder: 0 },
+      { id: 'blue-photo', colorValueId: 'blue', variantId: null, url: '/blue.jpg', primary: false, sortOrder: 1 }],
+  };
+  const result = mapProductDetailResponse(product);
+  assert.equal(result.colors[0].image, '/red.jpg');
+  assert.equal(result.colors[1].image, '/blue.jpg');
+  assert.equal(imageColorCode(product.images[0], product), 'DO');
+  assert.equal(imageColorValueId('DO', product), 'red');
+  assert.equal(imageColorValueId('', product), null);
+  assert.throws(() => imageColorValueId('REMOVED', product));
+});
+
+test('legacy SKU colour images remain readable and missing colours are not guessed from explicitly assigned photos', () => {
+  const { mapProductDetailResponse } = service('../mappers/productMapper.js', ['mapProductDetailResponse'], { guessColorHex: () => null });
+  const product = { id: 'p', name: 'Shirt', options: [{ type: 'COLOR', values: [{ id: 'r', code: 'RED', label: 'Red' }, { id: 'b', code: 'BLUE', label: 'Blue' }] }],
+    variants: [{ id: 'sku', selections: { COLOR: 'RED' }, priceMinor: 10, availableQuantity: 1 }],
+    images: [{ variantId: 'sku', url: '/legacy.jpg', sortOrder: 0, altText: 'Blue shirt' }] };
+  assert.equal(imageColorCode(product.images[0], product), 'RED');
+  const mapped = mapProductDetailResponse(product);
+  assert.equal(mapped.colors[0].image, '/legacy.jpg');
+  assert.equal(mapped.colors[1].image, null);
+});
+
+test('seller image upload, colour reassignment and batch prices use matching backend fields', async () => {
+  const calls = [];
+  const apiClient = Object.fromEntries(['post', 'patch', 'put'].map(method => [method, async (path, body) => { calls.push({ method, path, body }); }]));
+  const { uploadProductImage, updateImageColor, updateVariantPrices } = service('./seller/sellerProductService.js', ['uploadProductImage', 'updateImageColor', 'updateVariantPrices'], { apiClient, enc: encodeURIComponent, FormData });
+  await uploadProductImage('shop', 'p', new Blob(['file'], { type: 'image/png' }), { expectedVersion: 2, colorValueId: 'red', primary: true });
+  assert.equal(calls[0].body.get('colorValueId'), 'red');
+  assert.equal(calls[0].body.get('expectedVersion'), '2');
+  await updateImageColor('shop', 'p', 'photo', { expectedVersion: 3, colorValueId: null });
+  assert.equal(calls[1].path, '/shops/shop/products/p/images/photo/color');
+  assert.equal(calls[1].body.colorValueId, null);
+  await updateVariantPrices('shop', 'p', { expectedVersion: 4, items: [{ variantId: 'v', priceMinor: 159000, compareAtPriceMinor: null }] });
+  assert.equal(calls[2].path, '/shops/shop/products/p/variants/prices');
+  assert.equal(calls[2].body.items[0].priceMinor, 159000);
+});
+
+test('invalid variant prices, duplicate SKU and empty combinations are caught before saving', () => {
+  const row = { sellerSku: 'SKU-1', priceMinor: 159000, compareAtPriceMinor: null, weightGrams: 300, initialStock: 0, reorderPoint: 5 };
+  assert.equal(validateVariantMatrix({ variants: [row] }), null);
+  assert.equal(validateVariantMatrix({ variants: [row, { ...row, sellerSku: 'sku-1' }] }), 'skuDuplicated');
+  assert.equal(validateVariantMatrix({ variants: [] }), 'variantCount');
+  assert.equal(priceError({ priceMinor: '', compareAtPriceMinor: '' }), 'price');
+  assert.equal(priceError({ priceMinor: 159000, compareAtPriceMinor: 100000 }), 'comparePrice');
+  assert.equal(validateVariantMatrix({ variants: [{ ...row, weightGrams: 0 }] }), 'weight');
+});
+
+test('seller registration uses server ownership eligibility rather than absence of a draft', () => {
+  assert.equal(sellerRegistrationState({ canStart: true, reason: 'AVAILABLE' }, null), 'available');
+  for (const reason of ['SHOP_OWNER_LIMIT_REACHED', 'SHOP_CLOSED', 'SELLER_ALREADY_APPROVED']) {
+    assert.equal(sellerRegistrationState({ canStart: false, reason }, null), 'blocked');
+    assert.equal(sellerRegistrationState({ canStart: false, reason }, { id: 'old', status: 'COMPLETED' }), 'blocked');
+  }
+  for (const status of ['DRAFT', 'REJECTED', 'PENDING_REVIEW']) {
+    assert.equal(sellerRegistrationState({ canStart: false, reason: 'SELLER_ONBOARDING_ACTIVE_EXISTS', onboardingId: 'o' }, { id: 'o', status }), status === 'PENDING_REVIEW' ? 'pending' : 'draft');
+  }
+  assert.equal(sellerRegistrationState(null, null), 'unavailable');
+  assert.equal(sellerRegistrationState({ canStart: false, reason: 'SELLER_ONBOARDING_ACTIVE_EXISTS', onboardingId: 'new' }, { id: 'stale', status: 'DRAFT' }), 'unavailable');
+});
+
+test('seller registration eligibility is read from its dedicated authenticated endpoint', async () => {
+  let path;
+  const { getRegistrationEligibility } = service('./seller/onboardingService.js', ['getRegistrationEligibility'], {
+    apiClient: { get: async url => { path = url; return { canStart: false, reason: 'SHOP_CLOSED' }; } },
+  });
+  assert.equal((await getRegistrationEligibility()).reason, 'SHOP_CLOSED');
+  assert.equal(path, '/seller/onboarding/eligibility');
+});
 
 test('simultaneous identical GETs share transport only until completion and never across users', async () => {
   let token = 'first-user';

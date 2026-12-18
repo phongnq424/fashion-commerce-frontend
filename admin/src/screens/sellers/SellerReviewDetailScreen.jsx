@@ -5,15 +5,34 @@ import Dialog from '@shared/components/common/Dialog';
 import Icon from '@shared/components/common/Icon';
 import StatusBadge from '@shared/components/common/StatusBadge';
 import { useLanguage } from '@shared/hooks/useLanguage';
-import { decideOnboarding, getOnboarding } from '../../services/platformService';
+import { decideOnboarding, getOnboarding, getOnboardingDocumentUrl } from '../../services/platformService';
 import { formatDateTime, statusTone } from '@shared/utils/status';
+import { sellerPolicyPage } from '@shared/data/policyContent';
+import { SHOP_URL } from '../../constants/shop';
 import AdminPage from '../components/AdminPage';
 import { ListState, ReasonDialog, useErrorText } from '../components/AdminParts';
 
 // Giấy tờ trong hồ sơ là "key" lưu trữ. Contract cho phép key là URL (http/https) — hoặc link tương đối
 // "/api/v1/__mock/uploads/..." khi chạy BE giả — nên hiện thẳng thành ảnh.
 const isLink = (value) => typeof value === 'string' && (/^https?:\/\//i.test(value) || value.startsWith('/'));
+// BE thật lưu giấy tờ ở Cloudinary chế độ riêng tư: key "cld:private:..." không mở trực tiếp được,
+// phải xin link ký tạm (hết hạn sau 60 giây) qua GET /admin/seller-onboardings/{id}/documents/{kind}/url.
+const isPrivateKey = (value) => typeof value === 'string' && value.startsWith('cld:private:');
 const isPdf = (value) => /\.pdf($|[?#])/i.test(value ?? '');
+
+// Mở tab trước (đúng lúc bấm, để trình duyệt không chặn popup), rồi mới gán link ký vừa xin được.
+async function openInNewTab(getUrl) {
+  const tab = window.open('', '_blank');
+  if (tab) tab.opener = null;
+  try {
+    const url = await getUrl();
+    if (tab) tab.location.href = url;
+    else window.open(url, '_blank', 'noopener,noreferrer');
+  } catch (error) {
+    tab?.close();
+    throw error;
+  }
+}
 const normalize = (text) => (text ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** Lưới nhãn / giá trị: nhãn nhỏ màu nhạt ở trên, giá trị đậm ở dưới. rows: [{ label, value, wide }] */
@@ -34,10 +53,36 @@ function Fields({ rows }) {
  * Ô ảnh giấy tờ (CCCD mặt trước / sau, ảnh chân dung, giấy đăng ký...).
  * Bấm vào ảnh -> mở ảnh lớn. Không có ảnh / ảnh lỗi / file PDF -> ô thông báo + link mở file.
  */
-function DocTile({ label, value, shape = 'card', onOpen }) {
+function DocTile({ label, value, kind, resolve, shape = 'card', onOpen, onError }) {
   const { t } = useLanguage();
   const [failed, setFailed] = useState(false);
-  const link = isLink(value) ? value : null;
+  const [signed, setSigned] = useState(null); // { key, url } — link ký của key riêng tư hiện tại
+  const privateKey = isPrivateKey(value);
+
+  useEffect(() => {
+    if (!privateKey) return undefined;
+    let active = true;
+    resolve(kind)
+      .then((media) => active && setSigned({ key: value, url: media?.url ?? null }))
+      .catch(() => active && setSigned({ key: value, url: null }));
+    return () => {
+      active = false;
+    };
+  }, [privateKey, resolve, kind, value]);
+
+  const pending = privateKey && signed?.key !== value;
+  const link = isLink(value) ? value : privateKey && !pending ? signed.url : null;
+  const pdf = isPdf(value) || isPdf(link);
+  // Link ký chỉ sống 60 giây -> mỗi lần phóng to / mở file xin link mới
+  const freshUrl = async () => (privateKey ? (await resolve(kind)).url : link);
+  const open = async () => {
+    try {
+      onOpen({ label, src: await freshUrl(), refresh: privateKey ? freshUrl : null });
+    } catch (error) {
+      onError?.(error);
+    }
+  };
+  const openOriginal = () => openInNewTab(freshUrl).catch((error) => onError?.(error));
 
   let body;
   if (!value) {
@@ -47,10 +92,17 @@ function DocTile({ label, value, shape = 'card', onOpen }) {
         {t('market.admin.sellerReviews.noImage')}
       </span>
     );
-  } else if (link && !failed && !isPdf(link)) {
+  } else if (pending) {
     body = (
-      <button type="button" className="doc-tile__btn" onClick={() => onOpen({ label, src: link })} aria-label={`${label} — ${t('market.admin.sellerReviews.viewFull')}`}>
-        <img src={link} alt={label} loading="lazy" onError={() => setFailed(true)} />
+      <span className="doc-tile__empty">
+        <Icon name="image" size={26} />
+        {t('common.loading')}
+      </span>
+    );
+  } else if (link && !failed && !pdf) {
+    body = (
+      <button type="button" className="doc-tile__btn" onClick={open} aria-label={`${label} — ${t('market.admin.sellerReviews.viewFull')}`}>
+        <img src={link} alt={label} loading={privateKey ? 'eager' : 'lazy'} onError={() => setFailed(true)} />
         <span className="doc-tile__zoom" aria-hidden="true">
           <Icon name="search" size={16} />
           {t('market.admin.sellerReviews.viewFull')}
@@ -61,11 +113,11 @@ function DocTile({ label, value, shape = 'card', onOpen }) {
     body = (
       <span className="doc-tile__empty">
         <Icon name="doc" size={26} />
-        {failed ? t('market.admin.sellerReviews.imageError') : link ? 'PDF' : value}
-        {link && (
-          <a href={link} target="_blank" rel="noreferrer" className="account-link">
+        {failed || (privateKey && !link) ? t('market.admin.sellerReviews.imageError') : pdf ? 'PDF' : value}
+        {(link || privateKey) && (
+          <button type="button" className="account-link" onClick={openOriginal}>
             {t('market.admin.sellerReviews.openOriginal')}
-          </a>
+          </button>
         )}
       </span>
     );
@@ -88,7 +140,10 @@ function SellerReviewDetailScreen({ onNotify }) {
   const [row, setRow] = useState(null);
   const [status, setStatus] = useState('loading');
   const [deciding, setDeciding] = useState(null); // 'APPROVED' | 'REJECTED'
-  const [preview, setPreview] = useState(null); // { label, src } ảnh đang phóng to
+  const [preview, setPreview] = useState(null); // { label, src, refresh } ảnh đang phóng to
+  const resolveDocument = useCallback((kind) => getOnboardingDocumentUrl(onboardingId, kind), [onboardingId]);
+  const documentError = useCallback((error) => onNotify?.('error', errorText(error)), [onNotify, errorText]);
+  const docProps = { resolve: resolveDocument, onOpen: setPreview, onError: documentError };
 
   const load = useCallback(async () => {
     setStatus('loading');
@@ -189,9 +244,9 @@ function SellerReviewDetailScreen({ onNotify }) {
                   { label: t('market.admin.sellerReviews.last4'), value: identity.documentNumberLast4 && <span className="review-mono">•••• •••• {identity.documentNumberLast4}</span> },
                 ]} />
                 <div className="doc-gallery">
-                  <DocTile label={t('market.admin.sellerReviews.front')} value={identity.frontDocumentKey} onOpen={setPreview} />
-                  <DocTile label={t('market.admin.sellerReviews.back')} value={identity.backDocumentKey} onOpen={setPreview} />
-                  <DocTile label={t('market.admin.sellerReviews.selfie')} value={identity.selfieDocumentKey} shape="portrait" onOpen={setPreview} />
+                  <DocTile label={t('market.admin.sellerReviews.front')} value={identity.frontDocumentKey} kind="front" {...docProps} />
+                  <DocTile label={t('market.admin.sellerReviews.back')} value={identity.backDocumentKey} kind="back" {...docProps} />
+                  <DocTile label={t('market.admin.sellerReviews.selfie')} value={identity.selfieDocumentKey} kind="selfie" shape="portrait" {...docProps} />
                 </div>
                 <p className="review-hint"><Icon name="shield" size={16} />{t('market.admin.sellerReviews.checkHint')}</p>
               </>
@@ -217,7 +272,7 @@ function SellerReviewDetailScreen({ onNotify }) {
                 ]} />
                 {tax.registrationDocumentKey && (
                   <div className="doc-gallery doc-gallery--single">
-                    <DocTile label={t('market.admin.sellerReviews.document')} value={tax.registrationDocumentKey} onOpen={setPreview} />
+                    <DocTile label={t('market.admin.sellerReviews.document')} value={tax.registrationDocumentKey} kind="registration" {...docProps} />
                   </div>
                 )}
               </>
@@ -246,7 +301,20 @@ function SellerReviewDetailScreen({ onNotify }) {
             <h2 className="account-card__title admin-section-title"><Icon name="shield" size={18} />{t('market.admin.sellerReviews.policies')}</h2>
             {policies.length ? (
               <ul className="review-policies">
-                {policies.map((policy) => <li key={policy}><Icon name="check" size={14} />{policy}</li>)}
+                {policies.map((policy) => {
+                  const page = sellerPolicyPage(policy);
+                  return (
+                    <li key={policy}>
+                      <Icon name="check" size={14} />
+                      {page ? (
+                        <span>
+                          <a href={`${SHOP_URL}${page.path}`} target="_blank" rel="noreferrer" className="account-link">{t(page.titleKey)}</a>
+                          <span className="cell-sub">{policy}</span>
+                        </span>
+                      ) : policy}
+                    </li>
+                  );
+                })}
               </ul>
             ) : <p className="account-muted">—</p>}
           </section>
@@ -254,7 +322,12 @@ function SellerReviewDetailScreen({ onNotify }) {
       </div>
 
       <Dialog open={preview !== null} onClose={() => setPreview(null)} title={preview?.label} size="lg"
-        footer={preview && <a href={preview.src} target="_blank" rel="noreferrer" className="btn btn--outline btn--sm">{t('market.admin.sellerReviews.openOriginal')}</a>}>
+        footer={preview && (
+          <button type="button" className="btn btn--outline btn--sm"
+            onClick={() => openInNewTab(preview.refresh ?? (async () => preview.src)).catch(documentError)}>
+            {t('market.admin.sellerReviews.openOriginal')}
+          </button>
+        )}>
         {preview && <img src={preview.src} alt={preview.label} className="doc-preview" />}
       </Dialog>
 

@@ -4,12 +4,10 @@ import Dialog from '@shared/components/common/Dialog';
 import Icon from '@shared/components/common/Icon';
 import StatusBadge from '@shared/components/common/StatusBadge';
 import { useLanguage } from '@shared/hooks/useLanguage';
-import { formatPrice } from '@shared/utils/format';
+import { formatDate, formatPrice } from '@shared/utils/format';
 import { formatDateTime, statusTone } from '@shared/utils/status';
-import { getShop, getShopFinanceSettings, getUser } from '../../services/platformService';
-
-// Web mua sắm (app khác, cổng khác) — giống AdminLayout. Đổi trong admin/.env: VITE_SHOP_URL=...
-const SHOP_URL = import.meta.env.VITE_SHOP_URL || 'http://localhost:5173';
+import { SHOP_URL } from '../../constants/shop';
+import { getShop, getShopFinanceOverview, getShopFinanceSettings, getUser } from '../../services/platformService';
 
 const joinAddress = (a) => (a ? [a.addressLine1, a.addressLine2, a.ward, a.district, a.province].filter(Boolean).join(', ') : '');
 
@@ -18,23 +16,90 @@ const joinAddress = (a) => (a ? [a.addressLine1, a.addressLine2, a.ward, a.distr
  *   GET /admin/shops/{id}                         thông tin shop (bắt buộc)
  *   GET /admin/users/{ownerUserId}                chủ shop          (không có quyền -> ẩn)
  *   GET /admin/finance/shops/{id}/settings        phí sàn           (không có quyền -> ẩn)
+ *   GET /admin/finance/shops/{id}/overview        tổng quan doanh thu (không có quyền -> ẩn)
  * - actions: các hành động hợp lệ theo trạng thái (SUSPEND / REACTIVATE / CLOSE)
  * - onAction(shop, action), onFee(shop): trang cha mở hộp thoại xác nhận / chỉnh phí
  */
+/** Tổng quan doanh thu: số dư hiện tại + bảng [30 ngày qua | từ trước đến nay] + số đơn theo trạng thái. */
+function RevenueOverview({ revenue }) {
+  const { t, language } = useLanguage();
+  const k = (key, params) => t(`market.admin.shops.revenue.${key}`, params);
+  const money = (minor) => formatPrice(minor ?? 0, language);
+  const { account, recentFinance: rf, lifetimeFinance: lf, recentOrders: ro, lifetimeOrders: lo } = revenue;
+  // Phí sàn thực thu = phí đã trừ - phí trả lại khi hoàn tiền
+  const fee = (f) => money(f.platformFeeMinor - f.feeReversedMinor);
+  const rows = [
+    { key: 'gross', recent: money(rf.grossSalesMinor), lifetime: money(lf.grossSalesMinor) },
+    { key: 'fee', recent: fee(rf), lifetime: fee(lf) },
+    { key: 'refunded', recent: money(rf.refundedMinor), lifetime: money(lf.refundedMinor) },
+    { key: 'net', recent: money(rf.netRevenueMinor), lifetime: money(lf.netRevenueMinor), strong: true },
+    { key: 'placed', recent: ro.placed, lifetime: lo.placed },
+    { key: 'completed', recent: ro.completed, lifetime: lo.completed },
+    { key: 'cancelled', recent: ro.cancelled, lifetime: lo.cancelled },
+    { key: 'returned', recent: ro.returned, lifetime: lo.returned },
+    { key: 'average', recent: money(ro.averageCompletedOrderMinor), lifetime: money(lo.averageCompletedOrderMinor) },
+  ];
+  const statuses = revenue.orderStatuses ?? [];
+
+  return (
+    <section className="admin-detail__section shop-revenue">
+      <h3 className="admin-detail__title"><Icon name="wallet" size={16} />{k('title')}</h3>
+      <div className="shop-detail__stats shop-revenue__balances">
+        <div><strong>{money(account?.availableBalanceMinor)}</strong><span>{k('available')}</span></div>
+        <div><strong>{money(account?.pendingPayoutMinor)}</strong><span>{k('pending')}</span></div>
+        <div><strong>{money(account?.paidOutMinor)}</strong><span>{k('paidOut')}</span></div>
+      </div>
+      <table className="shop-revenue__table">
+        <thead>
+          <tr><th aria-hidden="true" /><th>{k('recent')}</th><th>{k('lifetime')}</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.key} className={row.strong ? 'is-strong' : undefined}>
+              <th scope="row">{k(row.key)}</th>
+              <td>{row.recent}</td>
+              <td>{row.lifetime}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {revenue.recentPeriod && (
+      <p className="admin-detail__hint">
+        {k('hint', { from: formatDate(revenue.recentPeriod.from, language), to: formatDate(revenue.recentPeriod.to, language) })}
+      </p>
+      )}
+      <h4 className="shop-detail__label">{k('statuses')}</h4>
+      {statuses.length ? (
+        <ul className="shop-revenue__statuses">
+          {statuses.map((s) => (
+            <li key={s.status}>
+              <StatusBadge tone={statusTone(s.status)}>{t(`shopOrderStatus.${s.status}`, { defaultValue: s.status })}</StatusBadge>
+              <strong>{s.count}</strong>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="admin-detail__hint">{k('noOrders')}</p>
+      )}
+    </section>
+  );
+}
+
 function ShopDetailDialog({ shopId, actions = [], onClose, onAction, onFee }) {
   const { t, language } = useLanguage();
-  const [data, setData] = useState(null); // { shop, owner, finance }
+  const [data, setData] = useState(null); // { shop, owner, finance, revenue }
   const [status, setStatus] = useState('loading');
 
   const load = useCallback(async () => {
     setStatus('loading');
     try {
       const shop = await getShop(shopId);
-      const [owner, finance] = await Promise.all([
+      const [owner, finance, revenue] = await Promise.all([
         shop.ownerUserId ? getUser(shop.ownerUserId).catch(() => null) : null,
         getShopFinanceSettings(shopId).catch(() => null),
+        getShopFinanceOverview(shopId).catch(() => null),
       ]);
-      setData({ shop, owner, finance });
+      setData({ shop, owner, finance, revenue });
       setStatus('success');
     } catch (error) {
       console.error(error);
@@ -49,6 +114,7 @@ function ShopDetailDialog({ shopId, actions = [], onClose, onAction, onFee }) {
   const shop = data?.shop;
   const owner = data?.owner;
   const finance = data?.finance;
+  const revenue = data?.revenue;
   const pickup = shop?.pickupAddress;
 
   return (
@@ -136,6 +202,8 @@ function ShopDetailDialog({ shopId, actions = [], onClose, onAction, onFee }) {
                   <p className="admin-detail__hint">—</p>
                 )}
               </section>
+
+              {revenue && <RevenueOverview revenue={revenue} />}
             </div>
 
             <aside className="shop-detail__side">

@@ -157,6 +157,44 @@ export const adminRoutes = [
     pushNotification(ctx.db, s.ownerUserId, `SHOP_${ctx.body.action}`, 'Trạng thái shop thay đổi', `${s.name}: ${reason}`, { shopId: s.id });
     return shopResponse(s);
   }],
+  // Giống BE thật: số dư + [30 ngày qua | từ trước đến nay] + số đơn theo trạng thái (doanh thu tính theo đối soát)
+  ['GET', '/admin/finance/shops/{shopId}/overview', (ctx) => {
+    requireAdmin(ctx, FINANCE);
+    const s = ctx.db.shops.find((x) => x.id === ctx.params.shopId);
+    if (!s) notFound('SHOP_NOT_FOUND');
+    const to = new Date().toISOString().slice(0, 10);
+    const from = new Date(Date.parse(to) - 29 * 86400000).toISOString().slice(0, 10);
+    const recent = (iso) => String(iso ?? '').slice(0, 10) >= from;
+    const orderMetrics = (orders) => {
+      const completed = orders.filter((o) => ['COMPLETED', 'RETURNED'].includes(o.status));
+      return {
+        placed: orders.length,
+        completed: completed.length,
+        cancelled: orders.filter((o) => o.status === 'CANCELLED').length,
+        returned: orders.filter((o) => o.status === 'RETURNED').length,
+        averageCompletedOrderMinor: completed.length ? Math.round(completed.reduce((n, o) => n + o.totalMinor, 0) / completed.length) : 0,
+      };
+    };
+    const financial = (rows) => {
+      const sum = (k) => rows.reduce((n, x) => n + (x[k] ?? 0), 0);
+      return { grossSalesMinor: sum('grossSalesMinor'), platformFeeMinor: sum('platformFeeMinor'), refundedMinor: sum('refundedMinor'), feeReversedMinor: sum('feeReversedMinor'), netRevenueMinor: sum('netRevenueMinor') };
+    };
+    const orders = ctx.db.shopOrders.filter((so) => so.shopId === s.id);
+    const settlements = ctx.db.settlements.filter((x) => x.shopId === s.id && x.settledAt);
+    const counts = new Map();
+    orders.forEach((so) => counts.set(so.status, (counts.get(so.status) ?? 0) + 1));
+    return {
+      shopId: s.id,
+      currency: 'VND',
+      account: { shopId: s.id, currency: 'VND', ...clone(s.finance.account) },
+      recentPeriod: { from, to, timezone: 'Asia/Ho_Chi_Minh' },
+      recentOrders: orderMetrics(orders.filter((so) => recent(so.placedAt))),
+      recentFinance: financial(settlements.filter((x) => recent(x.settledAt))),
+      lifetimeOrders: orderMetrics(orders),
+      lifetimeFinance: financial(settlements),
+      orderStatuses: [...counts].map(([status, count]) => ({ status, count })).sort((a, b) => a.status.localeCompare(b.status)),
+    };
+  }],
   ['GET', '/admin/finance/shops/{shopId}/settings', (ctx) => {
     requireAdmin(ctx, ADMIN);
     const s = ctx.db.shops.find((x) => x.id === ctx.params.shopId);

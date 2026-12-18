@@ -60,6 +60,8 @@ export const getShops = ({ status = '', limit = PAGE, offset = 0 } = {}) => apiC
 export const getShop = (shopId) => apiClient.get(`/admin/shops/${enc(shopId)}`);
 export const moderateShop = (shopId, { action, reason }) =>
   apiClient.post(`/admin/shops/${enc(shopId)}/moderation`, { action, reason: reason.trim() });
+// Tổng quan doanh thu 1 shop (quyền platform.finance.manage): số dư, 30 ngày gần nhất, từ trước đến nay, đơn theo trạng thái
+export const getShopFinanceOverview = (shopId) => apiClient.get(`/admin/finance/shops/${enc(shopId)}/overview`);
 export const getShopFinanceSettings = (shopId) =>
   apiClient.get(`/admin/finance/shops/${enc(shopId)}/settings`);
 export const updateShopFinanceSettings = (shopId, { platformFeeRateBp, minimumPayoutMinor, expectedVersion }) =>

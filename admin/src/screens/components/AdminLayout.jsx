@@ -8,8 +8,7 @@ import { getBankAccounts, getCodCollections, getModerationCases, getOnboardingQu
 import '@shared/screens/account/AccountScreens.css';
 import '../AdminScreens.css';
 
-// Địa chỉ web mua sắm (app khác, cổng khác). Đổi trong admin/.env: VITE_SHOP_URL=...
-const SHOP_URL = import.meta.env.VITE_SHOP_URL || 'http://localhost:5173';
+import { SHOP_URL } from '../../constants/shop';
 
 // Menu bên trái. badge: số việc cần xử lý (hồ sơ chờ duyệt, báo cáo vi phạm, yêu cầu rút tiền).
 const NAV_GROUPS = [

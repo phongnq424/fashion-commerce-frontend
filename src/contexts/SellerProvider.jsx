@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SellerContext } from './SellerContext';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 import { useAuth } from '../hooks/useAuth';
-import { getMyOnboarding } from '../services/seller/onboardingService';
+import { getMyOnboarding, getRegistrationEligibility } from '../services/seller/onboardingService';
+import { sellerRegistrationState } from '../utils/sellerRegistration';
 import { getMyShops } from '../services/seller/shopService';
 import { fetchAllSlices } from '../services/seller/constants';
 import { useLocation } from 'react-router-dom';
@@ -29,6 +30,7 @@ export function SellerProvider({ children }) {
   const [shops, setShops] = useState([]);
   const [shopId, setShopId] = useState(readSaved);
   const [onboarding, setOnboarding] = useState(null);
+  const [registration, setRegistration] = useState(null);
   const [status, setStatus] = useState('loading');
 
   const refreshShops = useCallback(async () => {
@@ -38,13 +40,15 @@ export function SellerProvider({ children }) {
     // KHÔNG được coi là shop để vào Kênh Người Bán -> người dùng thấy màn "Tiếp tục đăng ký" thay vì menu shop trống.
     const usable = page.items.filter((item) => item.status !== 'DRAFT');
     setShops(usable);
-    setShopId((current) => (usable.some((item) => item.id === current) ? current : usable[0]?.id ?? null));
+    const active = usable.filter(item => item.status === 'ACTIVE');
+    setShopId((current) => (active.some((item) => item.id === current) ? current : active[0]?.id ?? null));
     return usable;
   }, []);
 
   const refreshOnboarding = useCallback(async () => {
-    const row = await getMyOnboarding();
+    const [row, eligibility] = await Promise.all([getMyOnboarding(), getRegistrationEligibility()]);
     setOnboarding(row);
+    setRegistration(eligibility);
     return row;
   }, []);
 
@@ -52,6 +56,7 @@ export function SellerProvider({ children }) {
     if (!user) {
       setShops([]);
       setOnboarding(null);
+      setRegistration(null);
       setStatus('ready');
       return;
     }
@@ -78,26 +83,14 @@ export function SellerProvider({ children }) {
 
   useEffect(() => {
     const requestedShopId = new URLSearchParams(search).get('shopId');
-    if (requestedShopId && shops.some((item) => item.id === requestedShopId)) setShopId(requestedShopId);
+    if (requestedShopId && shops.some((item) => item.id === requestedShopId && item.status === 'ACTIVE')) setShopId(requestedShopId);
   }, [search, shops]);
 
-  const shop = shops.find((item) => item.id === shopId) ?? null;
+  const shop = shops.find((item) => item.id === shopId && item.status === 'ACTIVE') ?? null;
+  const registrationState = sellerRegistrationState(registration, onboarding);
   const permissions = shop?.myPermissions ?? [];
   const can = useCallback((permission) => (shop?.myPermissions ?? []).includes(permission), [shop]);
   const roles = shop?.myRoles ?? [];
-  // Khả năng đăng ký shop mới. BE chỉ cho mỗi tài khoản được duyệt mở shop 1 lần (SELLER_ALREADY_APPROVED),
-  // kể cả khi shop đó đã đóng; và chỉ 1 hồ sơ đang làm dở (SELLER_ONBOARDING_ACTIVE_EXISTS).
-  //   'pending'  hồ sơ đang chờ duyệt      'continue'  hồ sơ nháp / bị từ chối -> điền tiếp
-  //   'owner'    đã là chủ shop (mọi trạng thái) -> không đăng ký thêm     'new'  được đăng ký
-  const ownedShops = useMemo(() => shops.filter((item) => (item.myRoles ?? []).includes('SHOP_OWNER')), [shops]);
-  const registration =
-    onboarding?.status === 'PENDING_REVIEW'
-      ? 'pending'
-      : ['DRAFT', 'REJECTED'].includes(onboarding?.status)
-        ? 'continue'
-        : ownedShops.length > 0
-          ? 'owner'
-          : 'new';
   const value = useMemo(
     () => ({
       shops,
@@ -109,13 +102,13 @@ export function SellerProvider({ children }) {
       isOwner: roles.includes('SHOP_OWNER'),
       onboarding,
       registration,
-      ownedShops,
+      registrationState,
       status,
       selectShop: setShopId,
       refreshShops,
       refreshOnboarding,
     }),
-    [shops, shop, roles, permissions, can, onboarding, registration, ownedShops, status, refreshShops, refreshOnboarding],
+    [shops, shop, roles, permissions, can, onboarding, registration, registrationState, status, refreshShops, refreshOnboarding],
   );
 
   return <SellerContext.Provider value={value}>{children}</SellerContext.Provider>;

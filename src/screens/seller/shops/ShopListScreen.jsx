@@ -11,45 +11,17 @@ import { leaveShop } from '../../../services/seller/staffService';
 import { formatDateTime, statusTone } from '../../../utils/status';
 import { ShopAvatar } from '../components/SellerLayout';
 import SellerPage from '../components/SellerPage';
+import RegistrationNotice from '../components/RegistrationNotice';
 
 /**
  * /seller/shops — Các shop của tôi (GET /shops/mine): shop tôi làm chủ + shop tôi là nhân viên.
  * Bấm "Vào shop" -> chọn shop đó cho cả Seller Center.
  */
-// Nút góc phải: tuỳ trạng thái đăng ký (xem SellerProvider.registration)
-function RegisterAction({ registration }) {
-  const { t } = useLanguage();
-  if (registration === 'new') {
-    return (
-      <Button as={Link} to="/seller/register">
-        <Icon name="plus" size={18} />
-        {t('seller.shops.register')}
-      </Button>
-    );
-  }
-  if (registration === 'continue') {
-    return (
-      <Button as={Link} to="/seller/register">
-        <Icon name="edit" size={18} />
-        {t('seller.welcome.continue')}
-      </Button>
-    );
-  }
-  if (registration === 'pending') {
-    return (
-      <Button as={Link} to="/seller/register/status" variant="outline">
-        <Icon name="clock" size={18} />
-        {t('seller.noShop.viewStatus')}
-      </Button>
-    );
-  }
-  return null;
-}
-
 function ShopListScreen() {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
-  const { shops, shopId, selectShop, refreshShops, onboarding, registration, ownedShops } = useSeller();
+  const { shops, shopId, selectShop, refreshShops, registrationState } = useSeller();
+  const canRegister = ['available', 'draft', 'pending'].includes(registrationState);
   const [leaving, setLeaving] = useState(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [leaveError, setLeaveError] = useState(false);
@@ -73,15 +45,23 @@ function ShopListScreen() {
     <SellerPage
       title={t('seller.shops.title')}
       subtitle={t('seller.shops.subtitle', { count: shops.length })}
-      actions={<RegisterAction registration={registration} />}
+      actions={
+        canRegister && (
+          <Button as={Link} to={registrationState === 'pending' ? '/seller/register/status' : '/seller/register'}>
+            <Icon name="plus" size={18} />
+            {t(registrationState === 'draft' ? 'seller.welcome.continue' : registrationState === 'pending' ? 'seller.noShop.viewStatus' : 'seller.shops.register')}
+          </Button>
+        )
+      }
     >
-      {shops.length === 0 ? (
+      {['blocked', 'unavailable'].includes(registrationState) && <RegistrationNotice action={false} />}
+      {shops.length === 0 && !['blocked', 'unavailable'].includes(registrationState) ? (
         <div className="account-card">
           <EmptyState
             icon="store"
             title={t('seller.noShop.title')}
             text={t('seller.noShop.text')}
-            action={<Button as={Link} to="/seller">{['DRAFT', 'REJECTED'].includes(onboarding?.status) ? t('seller.welcome.continue') : t('seller.noShop.start')}</Button>}
+            action={<Button as={Link} to="/seller">{registrationState === 'draft' ? t('seller.welcome.continue') : t('seller.noShop.start')}</Button>}
           />
         </div>
       ) : (
@@ -107,12 +87,13 @@ function ShopListScreen() {
               <Button
                 variant={shop.id === shopId ? 'outline' : 'primary'}
                 fullWidth
+                disabled={shop.status !== 'ACTIVE'}
                 onClick={() => {
                   selectShop(shop.id);
                   navigate('/seller');
                 }}
               >
-                {shop.id === shopId ? t('seller.shops.current') : t('seller.shops.enter')}
+                {shop.status !== 'ACTIVE' ? t(`seller.shopStatus.${shop.status}`) : shop.id === shopId ? t('seller.shops.current') : t('seller.shops.enter')}
               </Button>
               {shop.myRoles.includes('SHOP_STAFF') && (
                 <Button variant="outline" fullWidth className="btn--danger-outline" onClick={() => setLeaving(shop)}>
@@ -124,15 +105,6 @@ function ShopListScreen() {
         </ul>
       )}
       {/* Đã là chủ shop -> giải thích vì sao không có nút đăng ký (BE: mỗi tài khoản chỉ được duyệt mở 1 shop) */}
-      {registration === 'owner' && (
-        <p className="seller-note shop-cards__limit">
-          <Icon name="info" size={18} />
-          <span>
-            {t('seller.shops.oneShopLimit', { name: ownedShops[0]?.name ?? '' })}
-            {ownedShops.some((item) => item.status !== 'ACTIVE') && <> {t('seller.shops.reopenHint')}</>}
-          </span>
-        </p>
-      )}
       <Link to="/seller/invitations" className="seller-note shop-cards__invite">
         <Icon name="mail" size={18} />
         <span>{t('seller.shops.invitationsHint')}</span>

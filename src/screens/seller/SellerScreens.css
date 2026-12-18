@@ -1802,6 +1802,161 @@ a.seller-stat:hover {
 }
 
 /* Mức tồn kho */
+.seller-detail.product-editor-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.product-editor-layout > .product-side {
+  position: static;
+}
+
+.product-editor-layout .product-side__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.product-editor-layout .product-side__actions > * {
+  width: auto;
+  min-width: 200px;
+}
+
+.product-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.color-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.color-palette__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.color-palette__choice.is-selected {
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+.product-price-heading,
+.product-price-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.product-price-actions {
+  justify-content: flex-start;
+  padding: var(--space-4);
+}
+
+.product-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+}
+
+.product-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-brand);
+}
+
+.product-bulk {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.product-bulk > label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 140px;
+  max-width: 240px;
+  font-size: var(--fs-sm);
+}
+
+.product-bulk > .product-check { display: flex; }
+.product-bulk > p { flex-basis: 100%; margin: 0; }
+
+.product-price-table {
+  min-width: 840px;
+  table-layout: fixed;
+}
+
+.product-price-table th:first-child { width: 110px; }
+.product-price-table th:nth-child(2) { width: 260px; }
+.product-price-table th:last-child { width: 120px; }
+.product-price-table--advanced { min-width: 1150px; }
+
+.product-price-table .cell-input,
+.product-bulk .cell-input,
+.product-price-inputs .cell-input {
+  min-height: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.product-price-table .cell-input--sku { text-align: left; }
+.product-price-table tbody th { background: var(--color-surface); text-align: left; }
+.product-price-table thead { position: sticky; top: 0; z-index: 2; }
+.variant-builder__table { max-height: 65vh; }
+
+.product-price-inputs { display: grid; gap: 8px; min-width: 175px; }
+.product-price-inputs label { display: grid; gap: 4px; font-size: var(--fs-xs); text-align: left; }
+
+.image-editor__grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.image-editor__item { aspect-ratio: auto; }
+.image-editor__item img { display: block; height: auto; aspect-ratio: 3 / 4; }
+.image-editor__tools { bottom: 48px; }
+.image-editor__color { display: block; padding: 6px; background: var(--color-surface); }
+.image-editor__add { width: 100%; max-width: 100%; height: auto; }
+.image-editor__color select,
+.image-editor__upload-color select {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.image-editor__upload-color { display: grid; gap: 6px; max-width: 300px; }
+.color-palette__choice:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+@media (max-width: 480px) {
+  .seller-top { gap: 4px; }
+  .seller-top__right { gap: 4px; }
+  .seller-top__link { padding-inline: 8px; }
+}
+
 .stock-level {
   display: inline-flex;
   padding: 2px 10px;

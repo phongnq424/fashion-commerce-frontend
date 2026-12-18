@@ -24,10 +24,13 @@ import {
   updateVariant,
   updateVariantOptions,
   updateVariantPrice,
+  updateVariantPrices,
+  updateImageColor,
   updateVariantStatus,
   uploadProductImage,
 } from '../../../services/seller/sellerProductService';
 import { formatDateTime, statusTone } from '../../../utils/status';
+import { imageColorCode, imageColorValueId, validateVariantMatrix } from '../../../utils/productEditor';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 import BasicInfoFields from './components/BasicInfoFields';
@@ -55,6 +58,7 @@ const ERROR_KEYS = {
   PRODUCT_PRICE_INVALID: 'seller.products.errors.price',
   PRODUCT_COMPARE_PRICE_INVALID: 'seller.products.errors.comparePrice',
   INVENTORY_BELOW_RESERVED: 'seller.products.errors.belowReserved',
+  PRODUCT_IMAGE_COLOR_INVALID: 'seller.productForm.invalidImageColor',
 };
 
 const basicFrom = (product) => ({
@@ -94,7 +98,10 @@ function CreateForm({ shopId, onNotify }) {
   const submit = async (publish) => {
     const next = validateBasic(basic, t);
     if (images.length === 0) next.images = t('seller.productForm.needImage');
-    if (matrix.variants.some((v) => !v.priceMinor)) next.variants = t('seller.productForm.needPrice');
+    const matrixError = validateVariantMatrix(matrix);
+    if (matrixError) next.variants = t(`seller.productForm.validation.${matrixError}`);
+    const colorCodes = matrix.options.find(o => o.type === 'COLOR')?.values.map(c => c.code) ?? [];
+    if (images.some(img => img.colorCode && !colorCodes.includes(img.colorCode))) next.images = t('seller.productForm.invalidImageColor');
     setErrors(next);
     if (Object.keys(next).length) {
       onNotify?.('warning', t('seller.productForm.fixErrors'));
@@ -118,6 +125,7 @@ function CreateForm({ shopId, onNotify }) {
       for (const [index, image] of images.entries()) {
         created = await uploadProductImage(shopId, created.id, image.file, {
           expectedVersion: created.version, altText: basic.name, sortOrder: index, primary: image.primary,
+          colorValueId: imageColorValueId(image.colorCode, created),
         });
       }
       if (publish) await publishProduct(shopId, created.id, created.version);
@@ -141,21 +149,28 @@ function CreateForm({ shopId, onNotify }) {
     });
 
   return (
-    <div className="seller-detail">
+    <div className="seller-detail product-editor-layout">
       <div className="seller-detail__main">
         <section className="account-card">
           <h2 className="account-card__title seller-section-title">{t('seller.productForm.basicTitle')}</h2>
-          <BasicInfoFields value={basic} categories={categories} errors={errors} onChange={(key, value) => setBasic((b) => ({ ...b, [key]: value }))} />
+          <fieldset className="product-fieldset" disabled={saving}><BasicInfoFields value={basic} categories={categories} errors={errors} onChange={(key, value) => setBasic((b) => ({ ...b, [key]: value }))} /></fieldset>
+        </section>
+        <section className="account-card">
+          <h2 className="account-card__title seller-section-title">{t('seller.productForm.variantsTitle')}</h2>
+          <VariantBuilder productCode={basic.sellerProductCode || autoSkuPrefix} onChange={setMatrix} error={errors.variants} disabled={saving} />
         </section>
         <section className="account-card">
           <h2 className="account-card__title seller-section-title">{t('seller.productForm.imagesTitle')}</h2>
           <ImageListEditor
             images={images}
+            busy={saving}
+            colors={matrix.options.find(o => o.type === 'COLOR')?.values ?? []}
             error={errors.images}
-            onAdd={(file) => {
+            onColorChange={(id, colorCode) => setImages(list => list.map(img => img.id === id ? { ...img, colorCode } : img))}
+            onAdd={(file, colorCode) => {
               const url = URL.createObjectURL(file);
               previews.current.push(url);
-              setImages((list) => [...list, { id: crypto.randomUUID(), file, url, primary: list.length === 0 }]);
+              setImages((list) => [...list, { id: crypto.randomUUID(), file, url, colorCode, primary: list.length === 0 }]);
             }}
             onRemove={(id) =>
               setImages((list) => {
@@ -167,10 +182,6 @@ function CreateForm({ shopId, onNotify }) {
             onPrimary={(id) => setImages((list) => list.map((img) => ({ ...img, primary: img.id === id })))}
             onMove={move}
           />
-        </section>
-        <section className="account-card">
-          <h2 className="account-card__title seller-section-title">{t('seller.productForm.variantsTitle')}</h2>
-          <VariantBuilder productCode={basic.sellerProductCode || autoSkuPrefix} onChange={setMatrix} error={errors.variants} />
         </section>
       </div>
       <aside className="seller-detail__side product-side">
@@ -270,6 +281,7 @@ function EditForm({ shopId, productId, onNotify }) {
   };
 
   const variantAction = async (type, variant, payload) => {
+    if (type === 'bulkPrice') return run(() => updateVariantPrices(shopId, productId, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
     if (type === 'price') return run(() => updateVariantPrice(shopId, productId, variant.id, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
     if (type === 'status') return run(() => updateVariantStatus(shopId, productId, variant.id, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
     if (type === 'info') return run(() => updateVariant(shopId, productId, variant.id, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
@@ -335,7 +347,7 @@ function EditForm({ shopId, productId, onNotify }) {
   const canPublish = can('shop.product.publish') && ['DRAFT', 'ARCHIVED'].includes(product.status);
 
   return (
-    <div className="seller-detail">
+    <div className="seller-detail product-editor-layout">
       <div className="seller-detail__main">
         {product.status === 'REMOVED' && (
           <p className="seller-note seller-note--danger">
@@ -358,9 +370,11 @@ function EditForm({ shopId, productId, onNotify }) {
         <section className="account-card">
           <h2 className="account-card__title seller-section-title">{t('seller.productForm.imagesTitle')}</h2>
           <ImageListEditor
-            images={sorted}
+            images={sorted.map(img => ({ ...img, colorCode: imageColorCode(img, product) }))}
+            colors={product.options.find(o => o.type === 'COLOR')?.values ?? []}
             busy={busy || !can('shop.product.update')}
-            onAdd={(file) => run(() => uploadProductImage(shopId, productId, file, { expectedVersion: v, altText: product.name, sortOrder: sorted.length, primary: sorted.length === 0 }), 'seller.productForm.imageAdded')}
+            onColorChange={(id, colorCode) => run(() => updateImageColor(shopId, productId, id, { expectedVersion: v, colorValueId: imageColorValueId(colorCode, product) }), 'seller.productForm.saved')}
+            onAdd={(file, colorCode) => run(() => uploadProductImage(shopId, productId, file, { expectedVersion: v, altText: product.name, sortOrder: sorted.length, primary: sorted.length === 0, colorValueId: imageColorValueId(colorCode, product) }), 'seller.productForm.imageAdded')}
             onRemove={(id) => run(() => deleteImage(shopId, productId, id, v), 'seller.productForm.imageRemoved')}
             onPrimary={(id) => run(() => setPrimaryImage(shopId, productId, id, v), 'seller.productForm.saved')}
             onMove={moveImage}

@@ -110,14 +110,23 @@ export function addImage(shopId, productId, { expectedVersion, storageKey, altTe
   });
 }
 
-export function uploadProductImage(shopId, productId, file, { expectedVersion, altText, primary = false, sortOrder = 0 }) {
+export function uploadProductImage(shopId, productId, file, { expectedVersion, altText, primary = false, sortOrder = 0, colorValueId = null }) {
   const form = new FormData();
   form.append('file', file);
   form.append('expectedVersion', String(expectedVersion));
   form.append('altText', altText || '');
   form.append('primary', String(primary));
   form.append('sortOrder', String(sortOrder));
+  if (colorValueId) form.append('colorValueId', colorValueId);
   return apiClient.post(`${one(shopId, productId)}/images/upload`, form);
+}
+
+export function updateImageColor(shopId, productId, imageId, { expectedVersion, colorValueId }) {
+  return apiClient.patch(`${one(shopId, productId)}/images/${enc(imageId)}/color`, { expectedVersion, colorValueId });
+}
+
+export function updateVariantPrices(shopId, productId, { expectedVersion, items }) {
+  return apiClient.put(`${one(shopId, productId)}/variants/prices`, { expectedVersion, items });
 }
 
 export function deleteImage(shopId, productId, imageId, expectedVersion) {

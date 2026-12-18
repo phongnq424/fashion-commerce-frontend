@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import Dialog from '../../../components/common/Dialog';
 import EmptyState from '../../../components/common/EmptyState';
@@ -20,6 +20,7 @@ import {
   updateShopProfile,
 } from '../../../services/seller/onboardingService';
 import SellerPage from '../components/SellerPage';
+import RegistrationNotice from '../components/RegistrationNotice';
 import { clearOnboardingDraft, IdentityStep, readOnboardingDraft, PickupStep, PolicyStep, ShippingStep, ShopStep, TaxStep } from './OnboardingSteps';
 
 const STEPS = ['shop', 'pickup', 'shipping', 'tax', 'identity', 'policies'];
@@ -27,13 +28,15 @@ const STEPS = ['shop', 'pickup', 'shipping', 'tax', 'identity', 'policies'];
 const FORM_STEPS = ['shop', 'pickup', 'tax', 'identity'];
 
 const ERROR_KEYS = {
+  SHOP_CLOSED: 'seller.registration.SHOP_CLOSED.text',
+  SHOP_OWNER_LIMIT_REACHED: 'seller.registration.SHOP_OWNER_LIMIT_REACHED.text',
+  SELLER_ALREADY_APPROVED: 'seller.registration.SELLER_ALREADY_APPROVED.text',
+  SELLER_ONBOARDING_ACTIVE_EXISTS: 'seller.registration.resumeExisting',
   IDENTITY_LEGAL_NAME_MISMATCH: 'seller.errors.nameMismatch',
   SELLER_TAX_PROFILE_INVALID: 'seller.errors.taxInvalid',
   SELLER_ONBOARDING_INCOMPLETE: 'seller.errors.incomplete',
   SELLER_ONBOARDING_NOT_EDITABLE: 'seller.errors.notEditable',
   SHIPPING_PROVIDER_REQUIRED: 'seller.errors.providerRequired',
-  SELLER_ALREADY_APPROVED: 'seller.errors.alreadyApproved',
-  SELLER_ONBOARDING_ACTIVE_EXISTS: 'seller.errors.onboardingExists',
 };
 
 /**
@@ -45,7 +48,7 @@ function OnboardingScreen({ onNotify }) {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { onboarding, refreshOnboarding, registration, ownedShops } = useSeller();
+  const { onboarding, refreshOnboarding, refreshShops, registrationState } = useSeller();
   const progress = onboardingProgress(onboarding);
   const firstTodo = STEPS.find((step) => !progress[step]) ?? 'policies';
   const [step, setStep] = useState(onboarding ? firstTodo : 'shop');
@@ -71,23 +74,10 @@ function OnboardingScreen({ onNotify }) {
     if (step === 'policies') loadPolicies().catch(() => {});
   }, [step, loadPolicies]);
 
-  // Đã là chủ shop (kể cả shop đã đóng) và không có hồ sơ dở: BE sẽ từ chối tạo hồ sơ mới
-  // (SELLER_ALREADY_APPROVED) -> báo ngay, không để người dùng điền cả form rồi mới lỗi.
-  if (registration === 'owner') {
-    return (
-      <SellerPage title={t('seller.onboarding.title')} back={{ to: '/seller/shops', label: t('seller.nav.shops') }}>
-        <div className="account-card">
-          <EmptyState
-            icon="store"
-            title={t('seller.onboarding.ownerTitle')}
-            text={t('seller.shops.oneShopLimit', { name: ownedShops[0]?.name ?? '' })}
-            action={<Button as={Link} to="/seller/shops">{t('seller.nav.shops')}</Button>}
-          />
-        </div>
-      </SellerPage>
-    );
+  if (registrationState === 'pending') return <Navigate to="/seller/register/status" replace />;
+  if (!['available', 'draft'].includes(registrationState)) {
+    return <SellerPage title={t('seller.onboarding.title')}><RegistrationNotice /></SellerPage>;
   }
-
   const editable = !onboarding || ['DRAFT', 'REJECTED'].includes(onboarding.status);
   if (!editable) {
     return (
@@ -123,6 +113,9 @@ function OnboardingScreen({ onNotify }) {
       if (next) setStep(next);
     } catch (error) {
       console.error(error);
+      if (['SHOP_CLOSED', 'SHOP_OWNER_LIMIT_REACHED', 'SELLER_ALREADY_APPROVED', 'SELLER_ONBOARDING_ACTIVE_EXISTS'].includes(error?.code)) {
+        await Promise.allSettled([refreshOnboarding(), refreshShops()]);
+      }
       onNotify?.('error', t(ERROR_KEYS[error?.code] ?? 'account.actionError'));
     } finally {
       setSaving(false);

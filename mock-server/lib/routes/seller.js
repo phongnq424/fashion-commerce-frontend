@@ -58,6 +58,18 @@ const shopProfile = (body, current) => ({
 });
 const strip = (o) => clone(o);
 
+function registrationEligibility(ctx) {
+  const me = requireUser(ctx);
+  const shop = ctx.db.shops.find(s => s.ownerUserId === me.id);
+  const active = ctx.db.onboardings.find(o => o.applicantUserId === me.id && ['DRAFT', 'PENDING_REVIEW', 'REJECTED'].includes(o.status));
+  const approved = ctx.db.applications.some(a => a.applicantUserId === me.id && a.status === 'APPROVED');
+  const reason = shop?.status === 'CLOSED' ? 'SHOP_CLOSED' : active ? 'SELLER_ONBOARDING_ACTIVE_EXISTS'
+    : shop ? 'SHOP_OWNER_LIMIT_REACHED' : approved ? 'SELLER_ALREADY_APPROVED' : 'AVAILABLE';
+  return { canStart: reason === 'AVAILABLE', reason, ownedShopId: shop?.id ?? null,
+    ownedShopName: shop?.name ?? null, ownedShopStatus: shop?.status ?? null,
+    onboardingId: active?.id ?? null, onboardingStatus: active?.status ?? null };
+}
+
 // ---------------------------------------------------------------- sản phẩm
 function shopProduct(ctx, shopId, productId, perm = 'catalog') {
   const { shop, me } = requireShop(ctx, shopId, perm);
@@ -206,14 +218,17 @@ export const sellerRoutes = [
   // ----- Đăng ký bán hàng -----
   ['POST', '/seller/onboarding', (ctx) => {
     const me = requireUser(ctx);
-    if (ctx.db.onboardings.some((o) => o.applicantUserId === me.id && ['DRAFT', 'PENDING_REVIEW', 'REJECTED'].includes(o.status))) conflict('SELLER_ONBOARDING_EXISTS');
+    const eligibility = registrationEligibility(ctx);
+    if (!eligibility.canStart) conflict(eligibility.reason);
     const row = { id: uuid(), applicantUserId: me.id, status: 'DRAFT', shop: shopProfile(ctx.body), pickupAddresses: [], shippingProviders: PROVIDERS.map((x) => ({ ...x, available: true, enabled: false, pickupAddressId: null })), taxProfile: null, identityVerification: null, acceptedPolicyVersions: [], submittedAt: null, reviewedBy: null, reviewedAt: null, reviewNote: null, completedAt: null, createdAt: now(), updatedAt: now() };
     ctx.db.onboardings.unshift(row);
     return strip(row);
   }],
+  ['GET', '/seller/onboarding/eligibility', registrationEligibility],
   ['GET', '/seller/onboarding/me', (ctx) => {
     const me = requireUser(ctx);
-    const row = ctx.db.onboardings.filter((o) => o.applicantUserId === me.id).sort(byNewest())[0];
+    const row = ctx.db.onboardings.filter(o => o.applicantUserId === me.id && o.status !== 'CANCELLED'
+      && (o.status !== 'COMPLETED' || ctx.db.shops.some(s => s.id === o.shop.shopId && s.ownerUserId === me.id))).sort(byNewest())[0];
     if (!row) notFound('SELLER_ONBOARDING_NOT_FOUND');
     return strip(row);
   }],

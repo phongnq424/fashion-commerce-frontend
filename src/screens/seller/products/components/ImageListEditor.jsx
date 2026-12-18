@@ -13,21 +13,22 @@ const ACCEPT = 'image/jpeg,image/png';
  * - images: [{ id, url, primary }]
  * - onAdd(file), onRemove(id), onPrimary(id), onMove(id, -1 | 1)   - busy: đang lưu
  */
-function ImageListEditor({ images, onAdd, onRemove, onPrimary, onMove, busy, error }) {
+function ImageListEditor({ images, colors = [], onAdd, onRemove, onPrimary, onMove, onColorChange, busy, error }) {
   const { t } = useLanguage();
   const inputId = useId();
   const [draftError, setDraftError] = useState('');
   const [dragging, setDragging] = useState(false);
+  const [uploadColor, setUploadColor] = useState('');
   const canAdd = images.length < MAX_IMAGES;
 
   const add = (file) => {
-    if (!file || busy) return;
+    if (!file || busy || !canAdd) return;
     if (!ACCEPT.split(',').includes(file.type) || file.size === 0 || file.size > MAX_BYTES) {
       setDraftError(t('seller.productForm.imageFileInvalid'));
       return;
     }
     setDraftError('');
-    onAdd(file);
+    onAdd(file, colors.some(c => c.code === uploadColor) ? uploadColor : '');
   };
 
   // Kéo thả: vùng tải ảnh và ô "+ Thêm ảnh" dùng chung
@@ -47,6 +48,14 @@ function ImageListEditor({ images, onAdd, onRemove, onPrimary, onMove, busy, err
 
   return (
     <div className="image-editor">
+      <p className="field__hint">{t('seller.productForm.colorImagesHint')}</p>
+      {colors.length > 0 && <label className="image-editor__upload-color">
+        <span className="field__label">{t('seller.productForm.uploadColor')}</span>
+        <select value={colors.some(c => c.code === uploadColor) ? uploadColor : ''} disabled={busy} onChange={e => setUploadColor(e.target.value)}>
+          <option value="">{t('seller.productForm.generalImage')}</option>
+          {colors.map(color => <option key={color.code} value={color.code}>{color.label}</option>)}
+        </select>
+      </label>}
       {/* Input thật bị ẩn; các <label htmlFor> bên dưới mở hộp chọn tệp */}
       <input
         id={inputId}
@@ -89,6 +98,14 @@ function ImageListEditor({ images, onAdd, onRemove, onPrimary, onMove, busy, err
                   <Icon name="trash" size={14} />
                 </button>
               </div>
+              {onColorChange && <label className="image-editor__color">
+                <span className="visually-hidden">{t('seller.productForm.imageColor', { index: index + 1 })}</span>
+                <select value={img.colorCode ?? ''} disabled={busy} onChange={e => onColorChange(img.id, e.target.value)}>
+                  <option value="">{t('seller.productForm.generalImage')}</option>
+                  {img.colorCode && !colors.some(c => c.code === img.colorCode) && <option value={img.colorCode} disabled>{t('seller.productForm.removedColor')}</option>}
+                  {colors.map(color => <option key={color.code} value={color.code}>{color.label}</option>)}
+                </select>
+              </label>}
             </li>
           ))}
           {canAdd && (

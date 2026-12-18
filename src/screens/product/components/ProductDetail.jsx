@@ -99,7 +99,8 @@ function ProductDetail({ product, onAddToCart, onNotify }) {
   // Bấm ảnh nhỏ là ảnh của 1 màu -> tự chọn luôn màu đó (giống Shopee)
   const changeImage = (index) => {
     setActiveImage(index);
-    const matched = colors.find((item) => item.image && item.image === gallery[index]);
+    const record = product.imageRecords?.find(image => image.url === gallery[index]);
+    const matched = colors.find(item => (record?.colorValueId && record.colorValueId === item.id) || (item.image && item.image === gallery[index]));
     if (matched && matched.id !== colorId && colors.length > 1) {
       setColorId(matched.id);
       setErrors((prev) => ({ ...prev, color: false, variant: false }));

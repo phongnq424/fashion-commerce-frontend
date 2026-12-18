@@ -14,7 +14,7 @@ import { useAdminList } from '../components/useAdminList';
  * /settlements — Giải ngân tiền COD cho shop (chỉ xem + "Chạy kiểm tra ngay").
  * Hệ thống tự chạy định kỳ; mỗi đơn chỉ được giải ngân 1 lần khi: COD đã đối soát, vận đơn DELIVERED, đơn COMPLETED,
  * hết hạn khiếu nại hoặc khách đã xác nhận, không có trả hàng / tranh chấp đang mở.
- * MOCK / GHN_STAGING / MANUAL: chỉ ghi nhận mô phỏng, không cộng số dư rút tiền.
+ * MOCK / GHN_STAGING / MANUAL: app demo chỉ giao qua sandbox, nên giải ngân cộng doanh thu (trừ phí sàn) vào số dư.
  */
 function SettlementScreen({ onNotify }) {
   const { t, language } = useLanguage();

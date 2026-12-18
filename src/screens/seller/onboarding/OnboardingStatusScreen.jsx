@@ -8,6 +8,7 @@ import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
 import { formatDateTime, statusTone } from '../../../utils/status';
 import SellerPage from '../components/SellerPage';
+import RegistrationNotice from '../components/RegistrationNotice';
 
 // Thanh tiến trình hồ sơ: Tạo hồ sơ -> Gửi duyệt -> Đang kiểm duyệt -> Kết quả
 const STAGES = ['created', 'submitted', 'reviewing', 'result'];
@@ -21,8 +22,12 @@ const stageOf = (status) => ({ DRAFT: 0, PENDING_REVIEW: 2, REJECTED: 3, COMPLET
 function OnboardingStatusScreen({ onNotify }) {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
-  const { onboarding, refreshOnboarding, refreshShops, selectShop } = useSeller();
+  const { onboarding, refreshOnboarding, refreshShops, selectShop, registration, registrationState } = useSeller();
   const [busy, setBusy] = useState(false);
+
+  if (registrationState === 'unavailable' || (registrationState === 'blocked' && (!onboarding || registration?.ownedShopStatus !== 'ACTIVE'))) {
+    return <SellerPage title={t('seller.status.title')}><RegistrationNotice /></SellerPage>;
+  }
 
   if (!onboarding) {
     return (
@@ -48,10 +53,12 @@ function OnboardingStatusScreen({ onNotify }) {
     try {
       const row = await refreshOnboarding();
       if (row?.status === 'COMPLETED') {
-        await refreshShops();
-        if (row.shop?.shopId) selectShop(row.shop.shopId);
-        onNotify?.('success', t('seller.status.approvedToast'));
-        navigate('/seller');
+        const shops = await refreshShops();
+        if (shops.some(shop => shop.id === row.shop?.shopId && shop.status === 'ACTIVE')) {
+          selectShop(row.shop.shopId);
+          onNotify?.('success', t('seller.status.approvedToast'));
+          navigate('/seller');
+        }
       } else if (row?.status === 'REJECTED') {
         onNotify?.('warning', t('seller.status.rejectedToast'));
       }

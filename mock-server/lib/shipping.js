@@ -6,7 +6,7 @@
 //   - Giải ngân 1 lần/đơn khi đủ điều kiện; MOCK/GHN_STAGING chỉ là bản ghi mô phỏng, không cộng số dư.
 // BE giả không có token GHN nên GHN_STAGING luôn "chưa cấu hình".
 // =====================================================================
-import { releaseStock, syncOrderStatus } from './logic.js';
+import { releaseStock, settleShopOrder, syncOrderStatus } from './logic.js';
 import { fail, now, pushNotification, uuid } from './util.js';
 
 export const SHIPPING_MODES = [
@@ -176,13 +176,16 @@ export function runSettlement(db) {
     const shop = db.shops.find((s) => s.id === so.shopId);
     releases.unshift({
       id: uuid(), shopId: so.shopId, shopName: shop?.name ?? null, shopOrderId: so.id, shopOrderNumber: so.shopOrderNumber,
-      codCollectionId: cod.id, providerMode: mode, ledgerMode: 'SANDBOX_SIMULATED',
+      codCollectionId: cod.id, providerMode: mode, ledgerMode: 'LEDGER',
       collectedMinor: cod.collectedAmountMinor ?? cod.expectedAmountMinor, refundedMinor,
       netMinor: (cod.collectedAmountMinor ?? cod.expectedAmountMinor) - refundedMinor,
       releaseReason: so.buyerReceivedConfirmedAt ? 'BUYER_CONFIRMED' : 'CLAIM_WINDOW_EXPIRED', releasedAt: now(),
     });
-    // All configured modes are simulations; never post to the payable ledger.
-    if (shop) pushNotification(db, shop.ownerUserId, 'SETTLEMENT_RELEASED', 'Đã giải ngân COD', `Đơn ${so.shopOrderNumber}${mode === 'MANUAL' ? '' : ' (mô phỏng, không cộng số dư)'}.`, { shopId: so.shopId, shopOrderId: so.id });
+    // App demo chỉ giao qua sandbox, nên giải ngân sandbox cũng cộng doanh thu (trừ phí sàn) vào số dư như backend.
+    if (shop) {
+      settleShopOrder(db, so);
+      pushNotification(db, shop.ownerUserId, 'SETTLEMENT_RELEASED', 'Đã giải ngân đơn hàng', `Doanh thu đơn ${so.shopOrderNumber} (sau phí sàn) đã được cộng vào số dư khả dụng.`, { shopId: so.shopId, shopOrderId: so.id });
+    }
     released += 1;
   }
   return { completedOrders, released };
