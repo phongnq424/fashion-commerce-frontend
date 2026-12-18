@@ -233,7 +233,7 @@ const marketEn = {
       cod: {
         title: 'COD collection',
         subtitle: 'Operations record collected / failed cash; finance reconciles.',
-        note: 'Reconciling does not credit the shop. The system releases each order once after completion and the claim window; MOCK/GHN Staging data only creates simulated records.',
+        note: 'Reconciling does not credit the shop yet. The system releases each order once after completion and the claim window; only then is the revenue (minus the platform fee) added to the shop\'s available balance.',
         notDelivered: 'Confirm collection only after the carrier reports delivery.',
         actions: { collect: 'Confirm collected', fail: 'Collection failed', reconcile: 'Reconcile' },
         dialogs: { collect: 'Confirm cash collected', fail: 'Record failed collection', reconcile: 'Reconcile COD', detail: 'COD history' },

@@ -8,7 +8,7 @@ import { enc, fetchAllSlices, MAX_PAGE } from './constants';
 //   GET  /shops/{shopId}/settlement-releases?limit=&offset= -> SliceResponse<ReleaseResponse>
 // Shop CHỈ XEM. Đã thu do hãng/vận hành ghi nhận, đối soát do bộ phận tài chính, giải ngân do hệ thống (1 lần).
 // Luồng: AWAITING_COLLECTION -> COLLECTED -> RECONCILED ; thu lỗi: AWAITING_COLLECTION -> COLLECTION_FAILED -> COLLECTED
-// Giải ngân MOCK/GHN_STAGING chỉ là bản ghi mô phỏng (ledgerMode = SANDBOX_SIMULATED), không cộng số dư thật.
+// Giải ngân (kể cả vận đơn sandbox MOCK/GHN_STAGING/MANUAL) cộng doanh thu trừ phí sàn vào số dư (ledgerMode = LEDGER).
 // =====================================================================
 
 export const COD_STATUSES = ['AWAITING_COLLECTION', 'COLLECTION_FAILED', 'COLLECTED', 'RECONCILED', 'CANCELLED'];

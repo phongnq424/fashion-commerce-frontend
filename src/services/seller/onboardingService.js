@@ -36,6 +36,10 @@ export function startOnboarding(request) {
   return apiClient.post('/seller/onboarding', toShopProfile(request));
 }
 
+export function getRegistrationEligibility() {
+  return apiClient.get('/seller/onboarding/eligibility');
+}
+
 export function uploadApplicantShopImage(kind, file) {
   const body = new FormData();
   body.append('file', file);

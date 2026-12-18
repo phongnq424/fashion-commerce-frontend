@@ -152,8 +152,15 @@ function ShopModerationScreen({ onNotify }) {
                 {list.items.map((shop) => (
                   <tr key={shop.id}>
                     <td>
-                      <button type="button" className="shop-name-link" onClick={() => setDetailShop(shop)}>{shop.name}</button>
-                      <span className="cell-sub">/{shop.slug}</span>
+                      <div className="shop-cell">
+                        <span className="shop-cell__logo" aria-hidden="true">
+                          {shop.logoUrl ? <img src={shop.logoUrl} alt="" loading="lazy" /> : <Icon name="store" size={18} />}
+                        </span>
+                        <div>
+                          <button type="button" className="shop-name-link" onClick={() => setDetailShop(shop)}>{shop.name}</button>
+                          <span className="cell-sub">/{shop.slug}</span>
+                        </div>
+                      </div>
                     </td>
                     <td><StatusBadge tone={statusTone(shop.status)}>{t(`seller.shopStatus.${shop.status}`, { defaultValue: shop.status })}</StatusBadge></td>
                     <td>{formatDateTime(shop.activatedAt, language)}{shop.suspendedAt && <span className="cell-sub">{t('market.admin.shops.suspendedAt')}: {formatDateTime(shop.suspendedAt, language)}</span>}</td>

@@ -11,6 +11,7 @@ import { leaveShop } from '../../../services/seller/staffService';
 import { formatDateTime, statusTone } from '../../../utils/status';
 import { ShopAvatar } from '../components/SellerLayout';
 import SellerPage from '../components/SellerPage';
+import RegistrationNotice from '../components/RegistrationNotice';
 
 /**
  * /seller/shops — Các shop của tôi (GET /shops/mine): shop tôi làm chủ + shop tôi là nhân viên.
@@ -19,8 +20,8 @@ import SellerPage from '../components/SellerPage';
 function ShopListScreen() {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
-  const { shops, shopId, selectShop, refreshShops, onboarding } = useSeller();
-  const canRegister = !onboarding || onboarding.status === 'CANCELLED';
+  const { shops, shopId, selectShop, refreshShops, registrationState } = useSeller();
+  const canRegister = ['available', 'draft', 'pending'].includes(registrationState);
   const [leaving, setLeaving] = useState(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [leaveError, setLeaveError] = useState(false);
@@ -46,20 +47,21 @@ function ShopListScreen() {
       subtitle={t('seller.shops.subtitle', { count: shops.length })}
       actions={
         canRegister && (
-          <Button as={Link} to="/seller/register">
+          <Button as={Link} to={registrationState === 'pending' ? '/seller/register/status' : '/seller/register'}>
             <Icon name="plus" size={18} />
-            {t('seller.shops.register')}
+            {t(registrationState === 'draft' ? 'seller.welcome.continue' : registrationState === 'pending' ? 'seller.noShop.viewStatus' : 'seller.shops.register')}
           </Button>
         )
       }
     >
-      {shops.length === 0 ? (
+      {['blocked', 'unavailable'].includes(registrationState) && <RegistrationNotice action={false} />}
+      {shops.length === 0 && !['blocked', 'unavailable'].includes(registrationState) ? (
         <div className="account-card">
           <EmptyState
             icon="store"
             title={t('seller.noShop.title')}
             text={t('seller.noShop.text')}
-            action={<Button as={Link} to="/seller">{['DRAFT', 'REJECTED'].includes(onboarding?.status) ? t('seller.welcome.continue') : t('seller.noShop.start')}</Button>}
+            action={<Button as={Link} to="/seller">{registrationState === 'draft' ? t('seller.welcome.continue') : t('seller.noShop.start')}</Button>}
           />
         </div>
       ) : (
@@ -85,12 +87,13 @@ function ShopListScreen() {
               <Button
                 variant={shop.id === shopId ? 'outline' : 'primary'}
                 fullWidth
+                disabled={shop.status !== 'ACTIVE'}
                 onClick={() => {
                   selectShop(shop.id);
                   navigate('/seller');
                 }}
               >
-                {shop.id === shopId ? t('seller.shops.current') : t('seller.shops.enter')}
+                {shop.status !== 'ACTIVE' ? t(`seller.shopStatus.${shop.status}`) : shop.id === shopId ? t('seller.shops.current') : t('seller.shops.enter')}
               </Button>
               {shop.myRoles.includes('SHOP_STAFF') && (
                 <Button variant="outline" fullWidth className="btn--danger-outline" onClick={() => setLeaving(shop)}>

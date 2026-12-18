@@ -232,7 +232,7 @@ const marketVi = {
       cod: {
         title: 'Thu hộ COD',
         subtitle: 'Vận hành ghi nhận tiền đã thu / thu thất bại; bộ phận tài chính đối soát.',
-        note: 'Đối soát không cộng tiền cho shop. Hệ thống giải ngân một lần khi đơn hoàn tất và hết hạn khiếu nại; dữ liệu MOCK/GHN Staging chỉ tạo bản ghi mô phỏng.',
+        note: 'Đối soát chưa cộng tiền cho shop. Hệ thống giải ngân một lần khi đơn hoàn tất và hết hạn khiếu nại, lúc đó doanh thu (trừ phí sàn) mới được cộng vào số dư khả dụng của shop.',
         notDelivered: 'Chỉ xác nhận thu khi hãng đã báo giao thành công.',
         actions: { collect: 'Xác nhận đã thu', fail: 'Thu thất bại', reconcile: 'Đối soát' },
         dialogs: { collect: 'Xác nhận đã thu tiền', fail: 'Ghi nhận thu thất bại', reconcile: 'Đối soát COD', detail: 'Lịch sử thu hộ' },

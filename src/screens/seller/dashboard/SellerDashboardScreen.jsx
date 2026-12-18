@@ -9,13 +9,14 @@ import { onboardingProgress } from '../../../services/seller/onboardingService';
 import { getMyInvitations } from '../../../services/seller/staffService';
 import SellerPage from '../components/SellerPage';
 import ShopDashboard from './ShopDashboard';
+import RegistrationNotice from '../components/RegistrationNotice';
 
 const STEPS = ['shop', 'pickup', 'shipping', 'tax', 'identity', 'policies'];
 
 // Chưa có shop: trang giới thiệu + mời đăng ký (hoặc tiếp tục hồ sơ đang làm dở)
 function Welcome() {
   const { t } = useLanguage();
-  const { onboarding } = useSeller();
+  const { onboarding, registrationState } = useSeller();
   const [invites, setInvites] = useState(0);
   const progress = onboardingProgress(onboarding);
   const done = STEPS.filter((step) => progress[step]).length;
@@ -23,6 +24,8 @@ function Welcome() {
   useEffect(() => {
     getMyInvitations().then((items) => setInvites(items.length)).catch(() => {});
   }, []);
+
+  if (['blocked', 'unavailable'].includes(registrationState)) return <RegistrationNotice />;
 
   if (onboarding?.status === 'PENDING_REVIEW') {
     return (

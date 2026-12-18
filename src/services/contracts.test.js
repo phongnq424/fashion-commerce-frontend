@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import test from 'node:test';
 import { imageColorCode, imageColorValueId, priceError, validateVariantMatrix } from '../utils/productEditor.js';
+import { sellerRegistrationState } from '../utils/sellerRegistration.js';
 
 // Exercise the real service code with a transport stub, without browser/Vite globals.
 function service(path, exports, dependencies = {}) {
@@ -68,6 +69,28 @@ test('invalid variant prices, duplicate SKU and empty combinations are caught be
   assert.equal(priceError({ priceMinor: '', compareAtPriceMinor: '' }), 'price');
   assert.equal(priceError({ priceMinor: 159000, compareAtPriceMinor: 100000 }), 'comparePrice');
   assert.equal(validateVariantMatrix({ variants: [{ ...row, weightGrams: 0 }] }), 'weight');
+});
+
+test('seller registration uses server ownership eligibility rather than absence of a draft', () => {
+  assert.equal(sellerRegistrationState({ canStart: true, reason: 'AVAILABLE' }, null), 'available');
+  for (const reason of ['SHOP_OWNER_LIMIT_REACHED', 'SHOP_CLOSED', 'SELLER_ALREADY_APPROVED']) {
+    assert.equal(sellerRegistrationState({ canStart: false, reason }, null), 'blocked');
+    assert.equal(sellerRegistrationState({ canStart: false, reason }, { id: 'old', status: 'COMPLETED' }), 'blocked');
+  }
+  for (const status of ['DRAFT', 'REJECTED', 'PENDING_REVIEW']) {
+    assert.equal(sellerRegistrationState({ canStart: false, reason: 'SELLER_ONBOARDING_ACTIVE_EXISTS', onboardingId: 'o' }, { id: 'o', status }), status === 'PENDING_REVIEW' ? 'pending' : 'draft');
+  }
+  assert.equal(sellerRegistrationState(null, null), 'unavailable');
+  assert.equal(sellerRegistrationState({ canStart: false, reason: 'SELLER_ONBOARDING_ACTIVE_EXISTS', onboardingId: 'new' }, { id: 'stale', status: 'DRAFT' }), 'unavailable');
+});
+
+test('seller registration eligibility is read from its dedicated authenticated endpoint', async () => {
+  let path;
+  const { getRegistrationEligibility } = service('./seller/onboardingService.js', ['getRegistrationEligibility'], {
+    apiClient: { get: async url => { path = url; return { canStart: false, reason: 'SHOP_CLOSED' }; } },
+  });
+  assert.equal((await getRegistrationEligibility()).reason, 'SHOP_CLOSED');
+  assert.equal(path, '/seller/onboarding/eligibility');
 });
 
 test('simultaneous identical GETs share transport only until completion and never across users', async () => {

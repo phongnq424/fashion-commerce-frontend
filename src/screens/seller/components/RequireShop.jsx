@@ -3,6 +3,7 @@ import Button from '../../../components/common/Button';
 import EmptyState from '../../../components/common/EmptyState';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
+import RegistrationNotice from './RegistrationNotice';
 
 /**
  * Bọc các trang cần có shop (sản phẩm, đơn hàng...). Chưa có shop nào -> mời đăng ký bán hàng.
@@ -10,9 +11,10 @@ import { useSeller } from '../../../hooks/useSeller';
  */
 function RequireShop({ children }) {
   const { t } = useLanguage();
-  const { shopId, onboarding } = useSeller();
+  const { shopId, onboarding, registrationState } = useSeller();
 
   if (!shopId) {
+    if (['blocked', 'unavailable'].includes(registrationState)) return <RegistrationNotice />;
     const pending = onboarding?.status === 'PENDING_REVIEW';
     return (
       <div className="account-card">

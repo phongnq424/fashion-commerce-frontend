@@ -1,6 +1,13 @@
 // Seller Center UI text (English). Merged into en.js in i18n/index.js.
 const sellerEn = {
   seller: {
+    registration: {
+      resumeExisting: 'You already have an application. Continue it or check its status.',
+      SHOP_OWNER_LIMIT_REACHED: { title: 'This account already owns a shop', text: 'Each account can own one shop. You can still join other shops as staff.' },
+      SHOP_CLOSED: { title: 'Your shop is closed', text: 'The closed shop is still linked to this account, so a new registration is unavailable. Contact support for a review and guidance.' },
+      SELLER_ALREADY_APPROVED: { title: 'This account is already an approved seller', text: 'You already have an approved seller application. View your shops, or contact support if you transferred ownership.' },
+      UNAVAILABLE: { title: 'Registration eligibility is unavailable', text: 'Reload the page to check your current shop and application before registering.' },
+    },
     brandTag: 'Seller Center',
     accountLink: 'Seller Center',
     backToStore: 'Back to store',
@@ -504,7 +511,7 @@ const sellerEn = {
         empty: 'No releases yet.',
         columns: { order: 'Order', collected: 'Collected', refunded: 'Refunded', net: 'Net', reason: 'Basis', ledger: 'Ledger', at: 'Released' },
         reasons: { BUYER_CONFIRMED: 'Buyer confirmed', CLAIM_WINDOW_EXPIRED: 'Claim window ended' },
-        ledger: { SANDBOX_SIMULATED: 'Simulated — no balance change', LEDGER: 'Posted to balance' },
+        ledger: { SANDBOX_SIMULATED: 'Awaiting balance credit', LEDGER: 'Posted to balance' },
       },
     },
     codStatus: { AWAITING_COLLECTION: 'Awaiting', COLLECTION_FAILED: 'Failed', COLLECTED: 'Collected', RECONCILED: 'Reconciled', CANCELLED: 'Cancelled' },

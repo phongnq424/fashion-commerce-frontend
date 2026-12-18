@@ -4,6 +4,13 @@
 // =====================================================================
 const sellerVi = {
   seller: {
+    registration: {
+      resumeExisting: 'Bạn đã có hồ sơ đăng ký. Hãy tiếp tục hoặc xem trạng thái hồ sơ hiện tại.',
+      SHOP_OWNER_LIMIT_REACHED: { title: 'Tài khoản đã có shop', text: 'Mỗi tài khoản chỉ sở hữu một shop. Bạn vẫn có thể tham gia shop khác với vai trò nhân viên.' },
+      SHOP_CLOSED: { title: 'Shop của bạn đã đóng', text: 'Shop đã đóng vẫn gắn với tài khoản này nên chưa thể đăng ký shop mới. Hãy liên hệ bộ phận hỗ trợ để được kiểm tra và hướng dẫn.' },
+      SELLER_ALREADY_APPROVED: { title: 'Tài khoản đã được duyệt bán hàng', text: 'Tài khoản này đã có hồ sơ bán hàng được duyệt. Hãy xem các shop hiện có hoặc liên hệ bộ phận hỗ trợ nếu đã chuyển quyền sở hữu shop.' },
+      UNAVAILABLE: { title: 'Chưa kiểm tra được điều kiện đăng ký', text: 'Vui lòng tải lại trang để kiểm tra shop và hồ sơ hiện tại trước khi đăng ký.' },
+    },
     brandTag: 'Kênh Người Bán',
     accountLink: 'Kênh Người Bán',
     backToStore: 'Về trang mua sắm',
@@ -507,7 +514,7 @@ const sellerVi = {
         empty: 'Chưa có khoản giải ngân nào.',
         columns: { order: 'Đơn', collected: 'Đã thu', refunded: 'Đã hoàn', net: 'Thực nhận', reason: 'Căn cứ', ledger: 'Ghi sổ', at: 'Thời điểm' },
         reasons: { BUYER_CONFIRMED: 'Khách xác nhận đã nhận', CLAIM_WINDOW_EXPIRED: 'Hết hạn khiếu nại' },
-        ledger: { SANDBOX_SIMULATED: 'Mô phỏng — không cộng số dư', LEDGER: 'Đã ghi vào số dư' },
+        ledger: { SANDBOX_SIMULATED: 'Chờ cộng vào số dư', LEDGER: 'Đã ghi vào số dư' },
       },
     },
     codStatus: { AWAITING_COLLECTION: 'Chờ thu', COLLECTION_FAILED: 'Thu thất bại', COLLECTED: 'Đã thu', RECONCILED: 'Đã đối soát', CANCELLED: 'Đã hủy' },

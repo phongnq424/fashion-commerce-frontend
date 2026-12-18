@@ -7,6 +7,23 @@ import { sellerRoutes } from './seller.js';
 
 const handler = (routes, method, path) => routes.find(([verb, route]) => method === verb && path === route)[2];
 
+test('demo registration rejects existing and closed owners but allows staff without ownership', () => {
+  const db = buildSeed();
+  const shop = db.shops[0];
+  const me = db.users.find(user => user.id === shop.ownerUserId);
+  const ctx = { db, me, params: {}, query: new URLSearchParams(), body: {} };
+  const eligible = handler(sellerRoutes, 'GET', '/seller/onboarding/eligibility');
+  assert.equal(eligible(ctx).canStart, false);
+  assert.throws(() => handler(sellerRoutes, 'POST', '/seller/onboarding')(ctx));
+  shop.status = 'CLOSED';
+  assert.equal(eligible(ctx).reason, 'SHOP_CLOSED');
+  assert.throws(() => handler(sellerRoutes, 'POST', '/seller/onboarding')(ctx), error => error.code === 'SHOP_CLOSED');
+  const staff = { id: 'registration-staff', status: 'ACTIVE', roles: ['CUSTOMER'] };
+  db.users.push(staff);
+  ctx.me = staff;
+  assert.equal(eligible(ctx).canStart, true);
+});
+
 test('demo shop permissions and carrier endpoint match the real API', () => {
   const db = buildSeed();
   const shop = db.shops[0];
