@@ -16,6 +16,7 @@ const sellerEn = {
     guestTitle: 'Sign in to open Seller Center',
     guestText: 'Manage your shop, products and orders in one place.',
     switcher: { label: 'Select shop', manage: 'Manage my shops' },
+    notifications: { viewAll: 'View all notifications' },
     navGroups: { overview: 'Overview', orders: 'Orders', products: 'Products', customers: 'Customers', shop: 'Shop', account: 'Account' },
     nav: {
       dashboard: 'Dashboard',

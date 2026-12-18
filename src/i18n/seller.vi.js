@@ -19,6 +19,7 @@ const sellerVi = {
     guestTitle: 'Đăng nhập để vào Kênh Người Bán',
     guestText: 'Quản lý shop, sản phẩm và đơn hàng của bạn ở một nơi.',
     switcher: { label: 'Chọn shop', manage: 'Quản lý các shop của tôi' },
+    notifications: { viewAll: 'Xem tất cả thông báo' },
     navGroups: { overview: 'Tổng quan', orders: 'Đơn hàng', products: 'Sản phẩm', customers: 'Khách hàng', shop: 'Shop', account: 'Tài khoản' },
     nav: {
       dashboard: 'Tổng quan',
