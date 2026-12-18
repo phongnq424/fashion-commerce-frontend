@@ -346,5 +346,7 @@ test('notifications distinguish seller and buyer destinations and preserve the s
   assert.equal(getNotificationLink({ type: 'RETURN_APPROVED', payload }), '/account/returns/return-1');
   assert.equal(getNotificationLink({ type: 'REVIEW_SELLER_REPLIED', payload: { productId: 'product-1' } }), '/product/product-1#reviews');
   assert.equal(getNotificationLink({ type: 'SHOP_PAYOUT_PAID', payload: { shopId: 'shop-2' } }), '/seller/finance?shopId=shop-2');
+  assert.equal(getNotificationLink({ type: 'REVIEW_CREATED', payload: { productId: 'product-1', shopId: 'shop-2' } }), '/seller/reviews?shopId=shop-2');
+  assert.equal(getNotificationLink({ type: 'SHIPMENT_EXCEPTION', payload: { shopOrderId: 'so-1', shopId: 'shop-2' } }), '/seller/orders/so-1?shopId=shop-2');
   assert.equal(getNotificationLink({ payload: { targetPath: '//example.com' } }), null);
 });

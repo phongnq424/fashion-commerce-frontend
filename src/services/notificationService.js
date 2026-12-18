@@ -37,6 +37,9 @@ export function getNotificationLink(notification) {
       : `/account/returns/${encodeURIComponent(payload.returnId)}`;
   }
   if (type.startsWith('SHOP_PAYOUT_')) return `/seller/finance${shopQuery}`;
+  // Thông báo gửi cho shop: đánh giá mới -> trang Đánh giá; sự cố vận đơn -> chi tiết đơn của shop
+  if (type === 'REVIEW_CREATED') return `/seller/reviews${shopQuery}`;
+  if (type.startsWith('SHIPMENT_') && payload.shopOrderId) return `/seller/orders/${encodeURIComponent(payload.shopOrderId)}${shopQuery}`;
   if (type.startsWith('SELLER_ONBOARDING_')) return '/seller/register/status';
   if (type.startsWith('SHOP_MEMBER_') || type.startsWith('SHOP_OWNERSHIP_')) return '/seller/invitations';
   if (type === 'ORDER_PAID' && payload.shopOrderId) return `/seller/orders/${encodeURIComponent(payload.shopOrderId)}${shopQuery}`;

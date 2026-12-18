@@ -142,11 +142,13 @@ function CodTable({ shopId }) {
 
       {status === 'success' && (
         <section className="account-card seller-card">
-          <h2 className="account-card__title seller-section-title">
-            <Icon name="card" size={18} />
-            {t('seller.cod.releases.title')}
-          </h2>
-          <p className="account-muted">{t('seller.cod.releases.text')}</p>
+          <header className="seller-card__head">
+            <h2 className="account-card__title seller-section-title">
+              <Icon name="card" size={18} />
+              {t('seller.cod.releases.title')}
+            </h2>
+            <p className="account-muted">{t('seller.cod.releases.text')}</p>
+          </header>
           <div className="seller-table-wrap">
             <table className="seller-table">
               <thead>

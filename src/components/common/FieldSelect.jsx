@@ -36,7 +36,8 @@ function FieldSelect({ label, placeholder, options = [], value, onChange, requir
           aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}
           {...rest}
         >
-          <option value="">{placeholder}</option>
+          {/* Dòng trống chỉ khi có placeholder hoặc chưa chọn gì — tránh dòng trống thừa trong danh sách */}
+          {(placeholder !== undefined || !value) && <option value="">{placeholder}</option>}
           {options.map((option) => (
             <option key={option.id} value={option.id}>
               {option.name}

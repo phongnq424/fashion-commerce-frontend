@@ -11,6 +11,8 @@ import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
 import { getShopOrders } from '../../../services/seller/sellerOrderService';
 import { getShopReturns } from '../../../services/seller/sellerReturnService';
+import { getShopReviews } from '../../../services/seller/sellerReviewService';
+import SellerNotificationBell from './SellerNotificationBell';
 import '../../account/AccountScreens.css';
 import '../SellerScreens.css';
 
@@ -40,7 +42,7 @@ const NAV_GROUPS = [
     id: 'marketing',
     items: [
       { id: 'vouchers', to: '/seller/vouchers', icon: 'ticket', roles: ['SHOP_STAFF'] },
-      { id: 'reviews', to: '/seller/reviews', icon: 'star', roles: ['SHOP_STAFF'] },
+      { id: 'reviews', to: '/seller/reviews', icon: 'star', badge: 'unrepliedReviews', roles: ['SHOP_STAFF'] },
     ],
   },
   {
@@ -173,7 +175,7 @@ function SellerShell() {
   // Đóng menu (mobile) khi đổi trang
   useEffect(() => setMenuOpen(false), [pathname]);
 
-  // Số việc cần làm trên menu: đơn chờ xác nhận, trả hàng chờ duyệt
+  // Số việc cần làm trên menu: đơn chờ xác nhận, trả hàng chờ duyệt, đánh giá chưa trả lời
   useEffect(() => {
     if (!shopId) {
       setBadges({});
@@ -181,11 +183,12 @@ function SellerShell() {
     }
     let active = true;
     // Từng API riêng: nhân viên không có quyền xem trả hàng (403) vẫn thấy số đơn chờ xác nhận
-    Promise.allSettled([getShopOrders(shopId, { status: 'PENDING_CONFIRMATION' }), getShopReturns(shopId)]).then(([orders, returns]) => {
+    Promise.allSettled([getShopOrders(shopId, { status: 'PENDING_CONFIRMATION' }), getShopReturns(shopId), getShopReviews(shopId)]).then(([orders, returns, reviews]) => {
       if (!active) return;
       setBadges({
         pendingOrders: orders.status === 'fulfilled' ? orders.value.items.length : 0,
         requestedReturns: returns.status === 'fulfilled' ? returns.value.items.filter((r) => r.status === 'REQUESTED').length : 0,
+        unrepliedReviews: reviews.status === 'fulfilled' ? reviews.value.items.filter((r) => !r.sellerReply).length : 0,
       });
     });
     return () => {
@@ -214,6 +217,7 @@ function SellerShell() {
         </div>
         <div className="seller-top__right">
           <ThemeSwitcher />
+          {user && <SellerNotificationBell />}
           {user && <ShopSwitcher />}
           <Link to="/" className="seller-top__link">
             <Icon name="bag" size={18} />

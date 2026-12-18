@@ -11,7 +11,8 @@ import { enc, fetchAllSlices, MAX_PAGE } from './constants';
 //   POST   .../{id}/unpublish?expectedVersion=N             ACTIVE -> ARCHIVED
 //   POST   .../{id}/variants                                CreateVariantRequest
 //   PATCH  .../{id}/variants/{variantId}                    UpdateVariantRequest
-//   PUT    .../{id}/variants/{variantId}/price | /status
+//   PUT    .../{id}/variants/{variantId}/price | /status | /options (đổi size/màu, SKU chưa có đơn)
+//   POST   .../{id}/options/{SIZE|COLOR}/values ; PATCH|DELETE .../options/{type}/values/{valueId}
 //   POST   .../{id}/images ; DELETE .../images/{imageId}?expectedVersion= ; PUT .../images/order ; PUT .../images/{imageId}/primary
 //   PUT    /shops/{shopId}/products/variants/{variantId}/inventory   InventoryRequest (không cần version)
 // Mọi thao tác (trừ tồn kho) phải gửi version mới nhất, sai -> 409 PRODUCT_VERSION_CONFLICT.
@@ -65,6 +66,25 @@ export function addVariant(shopId, productId, request) {
 
 export function updateVariant(shopId, productId, variantId, request) {
   return apiClient.patch(variant(shopId, productId, variantId), request);
+}
+
+// Đổi size/màu của 1 SKU — backend từ chối (409 PRODUCT_VARIANT_HAS_ORDERS) nếu SKU đã từng có đơn.
+export function updateVariantOptions(shopId, productId, variantId, { expectedVersion, selections }) {
+  return apiClient.put(`${variant(shopId, productId, variantId)}/options`, { expectedVersion, selections });
+}
+
+const optionValues = (shopId, productId, optionType) => `${one(shopId, productId)}/options/${enc(optionType)}/values`;
+
+export function addOptionValue(shopId, productId, optionType, { expectedVersion, label, hexColor = null, code = null }) {
+  return apiClient.post(optionValues(shopId, productId, optionType), { expectedVersion, label, hexColor, code });
+}
+
+export function updateOptionValue(shopId, productId, optionType, valueId, { expectedVersion, label, hexColor = null, code = null }) {
+  return apiClient.patch(`${optionValues(shopId, productId, optionType)}/${enc(valueId)}`, { expectedVersion, label, hexColor, code });
+}
+
+export function deleteOptionValue(shopId, productId, optionType, valueId, expectedVersion) {
+  return apiClient.delete(`${optionValues(shopId, productId, optionType)}/${enc(valueId)}?expectedVersion=${expectedVersion}`);
 }
 
 export function updateVariantPrice(shopId, productId, variantId, { expectedVersion, priceMinor, compareAtPriceMinor }) {

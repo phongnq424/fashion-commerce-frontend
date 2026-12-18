@@ -62,22 +62,120 @@ const fromVoucher = (v) => ({
   active: v.active,
 });
 
-function validate(form, isNew) {
+const E = 'market.vouchers.errors.';
+const isBlank = (value) => value === '' || value === null || value === undefined;
+const isInt = (value) => /^\d+$/.test(String(value).trim());
+const validDate = (value) => Boolean(value) && !Number.isNaN(new Date(value).getTime());
+
+// Kiểm tra trước khi gửi, khớp với ràng buộc của Backend (CreateVoucherRequest + validateDefinition).
+// Trả về { ô: [khóa i18n, tham số] }.
+function validate(form, isNew, voucher) {
   const errors = {};
-  if (isNew && !/^[A-Za-z0-9_-]{1,60}$/.test(form.code.trim())) errors.code = 'market.vouchers.errors.code';
-  if (!form.name.trim()) errors.name = 'market.vouchers.errors.required';
-  if (form.discountType === 'PERCENT' && !(Number(form.percent) > 0 && Number(form.percent) <= 100)) errors.percent = 'market.vouchers.errors.percent';
-  if (form.discountType === 'FIXED' && !(Number(form.amountMinor) > 0)) errors.amountMinor = 'market.vouchers.errors.positive';
-  if (!(Number(form.usageLimit) > 0)) errors.usageLimit = 'market.vouchers.errors.positive';
-  if (!(Number(form.perUserLimit) > 0)) errors.perUserLimit = 'market.vouchers.errors.positive';
-  if (!(new Date(form.endsAt) > new Date(form.startsAt))) errors.endsAt = 'market.vouchers.errors.window';
+  if (isNew && !/^[A-Za-z0-9_-]{1,60}$/.test(form.code.trim())) errors.code = [`${E}code`];
+  if (!form.name.trim()) errors.name = [`${E}required`];
+
+  if (form.discountType === 'PERCENT') {
+    const percent = Number(form.percent);
+    if (isBlank(form.percent) || !(percent > 0 && percent <= 100) || !/^\d+(\.\d{1,2})?$/.test(String(form.percent).trim())) errors.percent = [`${E}percent`];
+  } else if (isBlank(form.amountMinor) || !isInt(form.amountMinor) || Number(form.amountMinor) <= 0) {
+    errors.amountMinor = [isBlank(form.amountMinor) ? `${E}required` : isInt(form.amountMinor) ? `${E}positive` : `${E}integer`];
+  }
+  if (!isBlank(form.maxDiscountMinor) && (!isInt(form.maxDiscountMinor) || Number(form.maxDiscountMinor) <= 0)) {
+    errors.maxDiscountMinor = [`${E}maxDiscount`];
+  }
+  if (!isBlank(form.minSpendMinor) && !isInt(form.minSpendMinor)) errors.minSpendMinor = [`${E}nonNegativeInt`];
+
+  for (const key of ['usageLimit', 'perUserLimit']) {
+    if (isBlank(form[key])) errors[key] = [`${E}required`];
+    else if (!isInt(form[key])) errors[key] = [`${E}integer`];
+    else if (Number(form[key]) <= 0) errors[key] = [`${E}positive`];
+  }
+  if (!errors.usageLimit && voucher && Number(form.usageLimit) < voucher.usedCount) {
+    errors.usageLimit = [`${E}usageBelowUsed`, { used: voucher.usedCount }];
+  }
+
+  if (!validDate(form.startsAt)) errors.startsAt = [`${E}date`];
+  if (!validDate(form.endsAt)) errors.endsAt = [`${E}date`];
+  else if (!errors.startsAt && !(new Date(form.endsAt) > new Date(form.startsAt))) errors.endsAt = [`${E}window`];
   return errors;
+}
+
+// Lỗi Backend -> lỗi ở đúng ô + câu tóm tắt, để người dùng biết sửa chỗ nào.
+const SERVER_FIELD = {
+  code: 'code',
+  name: 'name',
+  description: 'description',
+  discountRateBp: 'percent',
+  discountAmountMinor: 'amountMinor',
+  maxDiscountMinor: 'maxDiscountMinor',
+  minSpendMinor: 'minSpendMinor',
+  usageLimit: 'usageLimit',
+  perUserLimit: 'perUserLimit',
+  startsAt: 'startsAt',
+  endsAt: 'endsAt',
+  appliesTo: 'appliesTo',
+  discountType: 'discountType',
+};
+
+function serverRule(field, rule) {
+  if (field === 'percent') return [`${E}percent`];
+  if (field === 'code') return [`${E}code`];
+  if (field === 'maxDiscountMinor') return [`${E}maxDiscount`];
+  if (field === 'minSpendMinor') return [`${E}nonNegativeInt`];
+  if (rule === 'NotBlank' || rule === 'NotNull') return [`${E}required`];
+  if (rule === 'Size') return [`${E}tooLong`];
+  if (rule === 'TypeMismatch') return [`${E}integer`];
+  if (rule === 'Positive' || rule === 'Min') return [`${E}positive`];
+  return [`${E}invalid`];
+}
+
+function serverErrors(error, form, voucher) {
+  const fields = {};
+  let summary = [`${E}fixFields`];
+  switch (error?.code) {
+    case 'VOUCHER_CODE_EXISTS':
+    case 'VOUCHER_CODE_DUPLICATED':
+      fields.code = [`${E}codeTaken`, { code: form.code.trim().toUpperCase() }];
+      break;
+    case 'VOUCHER_WINDOW_INVALID':
+      fields.endsAt = [`${E}window`];
+      break;
+    case 'VOUCHER_DISCOUNT_INVALID':
+      if (form.discountType === 'PERCENT') fields.percent = [`${E}percent`];
+      else fields.amountMinor = [`${E}positive`];
+      if (!isBlank(form.maxDiscountMinor)) fields.maxDiscountMinor = [`${E}maxDiscount`];
+      break;
+    case 'VOUCHER_USAGE_LIMIT_INVALID':
+      fields.usageLimit = [`${E}usageBelowUsed`, { used: voucher?.usedCount ?? 0 }];
+      break;
+    case 'REQUEST_INVALID':
+      for (const item of error.fieldErrors ?? []) {
+        const key = SERVER_FIELD[item.field];
+        if (key && !fields[key]) fields[key] = serverRule(key, item.code);
+      }
+      if (!Object.keys(fields).length) summary = [`${E}invalidData`];
+      break;
+    case 'VOUCHER_VERSION_CONFLICT':
+    case 'VOUCHER_NOT_FOUND':
+      summary = [`market.errors.${error.code}`];
+      break;
+    case 'ACCESS_DENIED':
+      summary = [`${E}denied`];
+      break;
+    case 'BACKEND_UNREACHABLE':
+      summary = [`${E}network`];
+      break;
+    default:
+      summary = [`${E}unknown`, { code: error?.code ?? error?.name ?? 'UNKNOWN' }];
+  }
+  return { fields, summary };
 }
 
 function VoucherDialog({ open, voucher, onClose, onSubmit }) {
   const { t } = useLanguage();
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
+  const [summary, setSummary] = useState(null);
   const [saving, setSaving] = useState(false);
   const isNew = !voucher;
 
@@ -85,22 +183,37 @@ function VoucherDialog({ open, voucher, onClose, onSubmit }) {
     if (open) {
       setForm(voucher ? fromVoucher(voucher) : emptyForm());
       setErrors({});
+      setSummary(null);
     }
   }, [open, voucher]);
 
-  const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+  // Sửa ô nào thì xóa lỗi của ô đó
+  const set = (key) => (value) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
   const submit = async () => {
-    const next = validate(form, isNew);
+    const next = validate(form, isNew, voucher);
     setErrors(next);
+    setSummary(Object.keys(next).length ? [`${E}fixFields`] : null);
     if (Object.keys(next).length) return;
     setSaving(true);
     try {
       await onSubmit(form);
+    } catch (error) {
+      const result = serverErrors(error, form, voucher);
+      setErrors(result.fields);
+      setSummary(result.summary);
     } finally {
       setSaving(false);
     }
   };
-  const err = (key) => (errors[key] ? t(errors[key]) : undefined);
+  const err = (key) => (errors[key] ? t(errors[key][0], errors[key][1]) : undefined);
 
   return (
     <Dialog
@@ -116,11 +229,17 @@ function VoucherDialog({ open, voucher, onClose, onSubmit }) {
       }
     >
       <div className="seller-form">
+        {summary && (
+          <p className="seller-note seller-note--warning" role="alert">
+            <Icon name="alert" size={18} />
+            <span>{t(summary[0], summary[1])}</span>
+          </p>
+        )}
         <div className="seller-form__row">
           <Input label={t('market.vouchers.fields.code')} value={form.code} disabled={!isNew} maxLength={60} onChange={(e) => set('code')(e.target.value.toUpperCase())} error={err('code')} />
           <Input label={t('market.vouchers.fields.name')} value={form.name} maxLength={160} onChange={(e) => set('name')(e.target.value)} error={err('name')} />
         </div>
-        <Input label={t('market.vouchers.fields.description')} value={form.description} maxLength={500} onChange={(e) => set('description')(e.target.value)} />
+        <Input label={t('market.vouchers.fields.description')} value={form.description} maxLength={500} onChange={(e) => set('description')(e.target.value)} error={err('description')} />
         <div className="seller-form__row">
           <Select label={t('market.vouchers.fields.appliesTo')} value={form.appliesTo} onChange={set('appliesTo')} options={VOUCHER_APPLIES_TO.map((id) => ({ id, name: t(`market.vouchers.appliesTo.${id}`) }))} />
           <Select label={t('market.vouchers.fields.discountType')} value={form.discountType} onChange={set('discountType')} options={VOUCHER_DISCOUNT_TYPES.map((id) => ({ id, name: t(`market.vouchers.discountType.${id}`) }))} />
@@ -131,15 +250,15 @@ function VoucherDialog({ open, voucher, onClose, onSubmit }) {
           ) : (
             <Input label={t('market.vouchers.fields.amount')} type="number" min="1" value={form.amountMinor} onChange={(e) => set('amountMinor')(e.target.value)} error={err('amountMinor')} />
           )}
-          <Input label={t('market.vouchers.fields.maxDiscount')} type="number" min="0" value={form.maxDiscountMinor} onChange={(e) => set('maxDiscountMinor')(e.target.value)} />
-          <Input label={t('market.vouchers.fields.minSpend')} type="number" min="0" value={form.minSpendMinor} onChange={(e) => set('minSpendMinor')(e.target.value)} />
+          <Input label={t('market.vouchers.fields.maxDiscount')} type="number" min="0" value={form.maxDiscountMinor} onChange={(e) => set('maxDiscountMinor')(e.target.value)} error={err('maxDiscountMinor')} hint={errors.maxDiscountMinor ? undefined : t('market.vouchers.hints.maxDiscount')} />
+          <Input label={t('market.vouchers.fields.minSpend')} type="number" min="0" value={form.minSpendMinor} onChange={(e) => set('minSpendMinor')(e.target.value)} error={err('minSpendMinor')} />
         </div>
         <div className="seller-form__row">
           <Input label={t('market.vouchers.fields.usageLimit')} type="number" min="1" value={form.usageLimit} onChange={(e) => set('usageLimit')(e.target.value)} error={err('usageLimit')} />
           <Input label={t('market.vouchers.fields.perUserLimit')} type="number" min="1" value={form.perUserLimit} onChange={(e) => set('perUserLimit')(e.target.value)} error={err('perUserLimit')} />
         </div>
         <div className="seller-form__row">
-          <Input label={t('market.vouchers.fields.startsAt')} type="datetime-local" value={form.startsAt} onChange={(e) => set('startsAt')(e.target.value)} />
+          <Input label={t('market.vouchers.fields.startsAt')} type="datetime-local" value={form.startsAt} onChange={(e) => set('startsAt')(e.target.value)} error={err('startsAt')} />
           <Input label={t('market.vouchers.fields.endsAt')} type="datetime-local" value={form.endsAt} onChange={(e) => set('endsAt')(e.target.value)} error={err('endsAt')} />
         </div>
         {isNew && (
@@ -176,17 +295,13 @@ function VoucherTable({ shopId, onNotify }) {
 
   const errorText = (error) => t(`market.errors.${error?.code}`, { defaultValue: t('account.actionError') });
 
+  // Lỗi khi lưu được ném lại cho hộp thoại, để hộp thoại báo đúng ô cần sửa (không đóng hộp thoại).
   const handleSubmit = async (form) => {
-    try {
-      if (editing === 'new') await createVoucher(shopId, form);
-      else await updateVoucher(shopId, editing, form);
-      onNotify?.('success', t('market.vouchers.saved'));
-      setEditing(null);
-      await load();
-    } catch (error) {
-      console.error(error);
-      onNotify?.('error', errorText(error));
-    }
+    if (editing === 'new') await createVoucher(shopId, form);
+    else await updateVoucher(shopId, editing, form);
+    onNotify?.('success', t('market.vouchers.saved'));
+    setEditing(null);
+    load();
   };
 
   const toggle = async (voucher) => {

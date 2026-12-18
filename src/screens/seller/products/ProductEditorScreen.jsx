@@ -8,17 +8,21 @@ import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
 import { useCategoryOptions } from '../../../services/seller/catalogOptions';
 import {
+  addOptionValue,
   addVariant,
   createProduct,
   deleteImage,
+  deleteOptionValue,
   getShopProduct,
   publishProduct,
   reorderImages,
   setPrimaryImage,
   unpublishProduct,
   updateInventory,
+  updateOptionValue,
   updateProduct,
   updateVariant,
+  updateVariantOptions,
   updateVariantPrice,
   updateVariantPrices,
   updateImageColor,
@@ -31,6 +35,7 @@ import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 import BasicInfoFields from './components/BasicInfoFields';
 import ImageListEditor from './components/ImageListEditor';
+import OptionManager from './components/OptionManager';
 import VariantBuilder from './components/VariantBuilder';
 import VariantTable from './components/VariantTable';
 
@@ -41,7 +46,14 @@ const ERROR_KEYS = {
   PRODUCT_NOT_PUBLISHABLE: 'seller.products.errors.notPublishable',
   PRODUCT_SKU_DUPLICATED: 'seller.products.errors.skuDuplicated',
   PRODUCT_VARIANT_DUPLICATED: 'seller.products.errors.variantDuplicated',
+  PRODUCT_SKU_EXISTS: 'seller.products.errors.skuDuplicated',
+  PRODUCT_VARIANT_COMBINATION_EXISTS: 'seller.products.errors.variantDuplicated',
   PRODUCT_LAST_ACTIVE_VARIANT: 'seller.products.errors.lastVariant',
+  PRODUCT_OPTION_VALUE_DUPLICATED: 'seller.optionManager.duplicated',
+  PRODUCT_OPTION_VALUE_IN_USE: 'seller.optionManager.inUseError',
+  PRODUCT_OPTION_VALUE_LAST: 'seller.optionManager.last',
+  PRODUCT_OPTION_VALUE_LIMIT: 'seller.optionManager.limit',
+  PRODUCT_MODERATION_LOCKED: 'seller.optionManager.moderationLocked',
   PRODUCT_PRIMARY_IMAGE_REQUIRED: 'seller.products.errors.primaryRequired',
   PRODUCT_PRICE_INVALID: 'seller.products.errors.price',
   PRODUCT_COMPARE_PRICE_INVALID: 'seller.products.errors.comparePrice',
@@ -268,13 +280,67 @@ function EditForm({ shopId, productId, onNotify }) {
     run(() => reorderImages(shopId, productId, { expectedVersion: v, items: order.map((img, i) => ({ imageId: img.id, sortOrder: i })) }));
   };
 
-  const variantAction = (type, variant, payload) => {
+  const variantAction = async (type, variant, payload) => {
     if (type === 'bulkPrice') return run(() => updateVariantPrices(shopId, productId, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
     if (type === 'price') return run(() => updateVariantPrice(shopId, productId, variant.id, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
     if (type === 'status') return run(() => updateVariantStatus(shopId, productId, variant.id, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
     if (type === 'info') return run(() => updateVariant(shopId, productId, variant.id, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
     if (type === 'stock') return run(() => updateInventory(shopId, variant.id, payload), 'seller.inventory.saved');
     if (type === 'add') return run(() => addVariant(shopId, productId, { expectedVersion: v, ...payload }), 'seller.variantTable.added');
+    // Backend không cho đổi size/màu của SKU đã tạo -> tạo SKU mới đúng phân loại, chuyển phần tồn
+    // có thể bán sang, rồi tắt SKU cũ (giữ lại SKU cũ vì có thể đã nằm trong đơn hàng).
+    if (type === 'valueAdd') return run(() => addOptionValue(shopId, productId, payload.optionType, { expectedVersion: v, ...payload }), 'seller.optionManager.added');
+    if (type === 'valueUpdate') return run(() => updateOptionValue(shopId, productId, payload.optionType, payload.valueId, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
+    if (type === 'valueDelete') return run(() => deleteOptionValue(shopId, productId, payload.optionType, payload.valueId, v), 'seller.optionManager.deleted');
+    if (type === 'options') {
+      let fallback = false;
+      const ok = await run(async () => {
+        let updated;
+        try {
+          updated = await updateVariantOptions(shopId, productId, variant.id, { expectedVersion: v, selections: payload.selections });
+        } catch (error) {
+          if (error?.code !== 'PRODUCT_VARIANT_HAS_ORDERS') throw error;
+          fallback = true;
+          return null;
+        }
+        const info = payload.info;
+        if (info.sellerSku !== variant.sellerSku || (info.barcode ?? null) !== (variant.barcode ?? null) || info.weightGrams !== variant.weightGrams) {
+          try {
+            updated = await updateVariant(shopId, productId, variant.id, { expectedVersion: updated.version, ...info });
+          } catch (error) {
+            load(); // phân loại đã đổi xong -> nạp lại cho khớp, rồi báo lỗi phần mã SKU
+            throw error;
+          }
+        }
+        return updated;
+      }, null);
+      if (!ok) return false;
+      if (!fallback) {
+        onNotify?.('success', t('seller.variantTable.optionsChanged'));
+        return true;
+      }
+      // SKU đã bán: giữ SKU cũ cho lịch sử đơn/đổi trả, tạo SKU mới đúng phân loại.
+      onNotify?.('warning', t('seller.variantTable.hasOrders'));
+      return variantAction('change', variant, payload.create);
+    }
+    if (type === 'change') {
+      return run(async () => {
+        const created = await addVariant(shopId, productId, { expectedVersion: v, ...payload });
+        try {
+          if (variant.quantityOnHand > variant.quantityReserved) {
+            const note = t('seller.variantTable.movedNote', { sku: payload.sellerSku });
+            await updateInventory(shopId, variant.id, { quantityOnHand: variant.quantityReserved, reorderPoint: variant.reorderPoint, note });
+          }
+          if (variant.status === 'ACTIVE') {
+            await updateVariantStatus(shopId, productId, variant.id, { expectedVersion: created.version, status: 'INACTIVE' });
+          }
+        } catch (error) {
+          load(); // SKU mới đã tạo -> nạp lại để bảng khớp dữ liệu thật
+          throw error;
+        }
+        return getShopProduct(shopId, productId);
+      }, 'seller.variantTable.changed');
+    }
     return Promise.resolve(false);
   };
 
@@ -319,6 +385,7 @@ function EditForm({ shopId, productId, onNotify }) {
             <h2 className="account-card__title">{t('seller.productForm.variantsTitle')}</h2>
             <span className="seller-toolbar__count">{t('seller.products.variants', { active: product.variants.filter((x) => x.status === 'ACTIVE').length, total: product.variants.length })}</span>
           </div>
+          <OptionManager product={product} busy={busy} onAction={(type, payload) => variantAction(type, null, payload)} />
           <VariantTable product={product} busy={busy} onAction={variantAction} />
         </section>
       </div>
