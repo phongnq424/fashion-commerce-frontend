@@ -47,6 +47,8 @@ const sameCode = (a, b) => String(a ?? '').trim().toUpperCase() === String(b ?? 
 // Ảnh riêng của 1 màu. Backend gắn ảnh vào variant (image.variantId), variant có selections.COLOR = code màu.
 // Không có ảnh gắn variant -> thử khớp theo altText (seller ghi tên/mã màu trong alt của ảnh).
 function findColorImage(colorValue, variants, imageRecords) {
+  const byColor = imageRecords.find(image => image.url && image.colorValueId === colorValue.id);
+  if (byColor) return byColor.url;
   const variantIds = new Set(
     variants.filter((variant) => sameCode(variant.selections?.COLOR, colorValue.code)).map((variant) => variant.id),
   );
@@ -56,7 +58,7 @@ function findColorImage(colorValue, variants, imageRecords) {
   const words = [colorValue.label, colorValue.code].filter(Boolean).map(toSlug).filter((word) => word.length > 1);
   const byText = imageRecords.find(
     (image) =>
-      image.url &&
+      image.url && !image.colorValueId && !image.variantId &&
       words.some((word) => hasWord(image.altText, word) || hasWord(image.storageKey, word)),
   );
   return byText?.url ?? null;
@@ -92,7 +94,7 @@ function mapColors(colorOption, variants, imageRecords) {
     })) ?? [];
 
   const urls = imageRecords.map((image) => image.url).filter(Boolean);
-  if (colors.length > 1 && colors.every((color) => !color.image) && urls.length >= colors.length) {
+  if (!imageRecords.some(image => image.colorValueId || image.variantId) && colors.length > 1 && colors.every((color) => !color.image) && urls.length >= colors.length) {
     return colors.map((color, index) => ({ ...color, image: urls[index] }));
   }
   return colors;

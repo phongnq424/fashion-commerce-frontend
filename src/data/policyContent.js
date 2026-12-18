@@ -143,6 +143,96 @@ export const POLICY_PAGES = [
       },
     ],
   },
+  // ----- Chính sách dành cho người bán (người bán đồng ý khi đăng ký bán hàng) -----
+  // Mức phí / ngưỡng rút tiền là giá trị MẶC ĐỊNH của backend (shop_finance_settings, V24); sàn chỉnh riêng từng shop.
+  {
+    id: 'seller-terms',
+    titleKey: 'policies.sellerTerms',
+    updatedAt: '2026-12-18',
+    sections: [
+      {
+        heading: '1. Đăng ký và xác minh',
+        paragraphs: [
+          'Người bán cung cấp thông tin shop, địa chỉ lấy hàng, đơn vị vận chuyển, hồ sơ thuế và ảnh CCCD (mặt trước, mặt sau, ảnh chân dung). Thông tin phải trung thực và trùng khớp với giấy tờ.',
+          'TrendyLab xét duyệt hồ sơ trước khi shop được mở bán. Hồ sơ có thể bị từ chối kèm lý do; người bán sửa và gửi lại.',
+          'Giấy tờ tùy thân được lưu riêng tư, chỉ nhân viên xét duyệt của sàn được xem.',
+        ],
+      },
+      {
+        heading: '2. Sản phẩm và nội dung',
+        paragraphs: [
+          'Sản phẩm phải đúng mô tả, hình ảnh, kích cỡ và giá niêm yết. Không bán hàng giả, hàng nhái, hàng cấm hoặc hàng không rõ nguồn gốc.',
+          'Sàn có quyền ẩn sản phẩm hoặc tạm khóa shop khi có báo cáo vi phạm được xác minh.',
+        ],
+      },
+      {
+        heading: '3. Xử lý đơn hàng',
+        paragraphs: [
+          'Người bán xác nhận và chuẩn bị hàng kịp thời, giao cho đơn vị vận chuyển đã bật trong cài đặt shop.',
+          'Hạn trả hàng của mỗi đơn được chốt khi đơn giao thành công, theo số ngày trả hàng shop cài đặt tại thời điểm đó (mặc định 7 ngày). Thay đổi cài đặt sau này không ảnh hưởng đơn đã giao.',
+          'Người bán xử lý yêu cầu trả hàng đúng hạn. Với đơn thanh toán khi nhận hàng (COD), tiền hoàn được chuyển vào tài khoản ngân hàng đã xác minh của người mua.',
+        ],
+      },
+      {
+        heading: '4. Doanh thu và rút tiền',
+        paragraphs: [
+          'Doanh thu của một đơn chỉ được ghi vào số dư khả dụng khi đơn đã hoàn thành: người mua xác nhận đã nhận hàng, hoặc hết hạn trả hàng mà không có yêu cầu trả hàng đang xử lý.',
+          'Người bán chỉ rút tiền về tài khoản ngân hàng đứng tên chủ shop (trùng họ tên trên CCCD hoặc hồ sơ thuế đã duyệt) và đã được sàn xác minh. Mỗi lệnh rút lưu lại tài khoản nhận tại thời điểm yêu cầu.',
+          'Phí và ngưỡng rút tiền theo Chính sách phí dành cho người bán.',
+        ],
+      },
+      {
+        heading: '5. Tạm ngưng và chấm dứt',
+        paragraphs: [
+          'Sàn có thể tạm ngưng shop khi phát hiện gian lận, vi phạm nghiêm trọng hoặc theo yêu cầu của cơ quan có thẩm quyền. Các khoản đã đủ điều kiện vẫn được thanh toán sau khi đối soát.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'seller-fees',
+    titleKey: 'policies.sellerFees',
+    updatedAt: '2026-12-18',
+    sections: [
+      {
+        heading: '1. Phí sàn',
+        paragraphs: [
+          'Phí sàn mặc định là 5% trên tiền hàng của mỗi đơn (tổng giá trị sản phẩm, không tính phí vận chuyển).',
+          'Sàn có thể áp dụng mức phí riêng cho từng shop (từ 0% đến 50%). Mức phí được chốt tại thời điểm đơn được đối soát và không tính lại về sau.',
+        ],
+      },
+      {
+        heading: '2. Hoàn tiền và trả hàng',
+        paragraphs: [
+          'Khi đơn được hoàn tiền một phần hoặc toàn bộ, phí sàn tương ứng với số tiền đã hoàn được trả lại cho người bán theo đúng mức phí đã chốt.',
+        ],
+      },
+      {
+        heading: '3. Rút tiền',
+        paragraphs: [
+          'Số tiền rút tối thiểu mặc định là 100.000đ mỗi lệnh. Sàn không thu phí rút tiền.',
+          'Lệnh rút chỉ được tạo khi shop có tài khoản ngân hàng đã xác minh; sàn duyệt và chuyển khoản theo lịch đối soát.',
+        ],
+      },
+      {
+        heading: '4. Xem chi tiết',
+        paragraphs: [
+          'Mức phí đang áp dụng, số dư khả dụng và lịch sử từng khoản (doanh thu, phí, hoàn tiền, rút tiền) hiển thị trong Kênh người bán → Tài chính.',
+        ],
+      },
+    ],
+  },
 ];
 
+// Mã phiên bản chính sách người bán (backend: seller_policy_versions) -> trang /policies/<id> để đọc nội dung.
+export const SELLER_POLICY_PAGES = {
+  SELLER_TERMS_V1: 'seller-terms',
+  SELLER_FEE_POLICY_V1: 'seller-fees',
+  'seller-terms-2026.1': 'seller-terms', // BE giả (mock-server)
+};
 export const findPolicy = (id) => POLICY_PAGES.find((page) => page.id === id) ?? null;
+/** Trang đọc của một phiên bản chính sách người bán: { path, titleKey } | null (phiên bản chưa có nội dung). */
+export function sellerPolicyPage(version) {
+  const page = findPolicy(SELLER_POLICY_PAGES[version]);
+  return page ? { path: `/policies/${page.id}`, titleKey: page.titleKey } : null;
+}

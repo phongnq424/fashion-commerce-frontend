@@ -415,6 +415,9 @@ const buyerVi = {
 
   policies: {
     title: 'Chính sách',
+    sellerTerms: 'Điều khoản dành cho người bán',
+    sellerFees: 'Chính sách phí dành cho người bán',
+    read: 'Đọc',
     toc: 'Nội dung chính',
     updatedAt: 'Cập nhật lần cuối: {date}',
     helpTitle: 'Vẫn cần hỗ trợ?',

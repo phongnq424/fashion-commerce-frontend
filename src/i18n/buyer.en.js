@@ -370,6 +370,9 @@ const buyerEn = {
 
   policies: {
     title: 'Policies',
+    sellerTerms: 'Seller terms',
+    sellerFees: 'Seller fee policy',
+    read: 'Read',
     toc: 'On this page',
     updatedAt: 'Last updated: {date}',
     helpTitle: 'Still need help?',

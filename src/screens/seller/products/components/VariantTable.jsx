@@ -9,6 +9,7 @@ import { useLanguage } from '../../../../hooks/useLanguage';
 import { variantLabel } from '../../../../services/seller/catalogOptions';
 import { formatPrice } from '../../../../utils/format';
 import { statusTone } from '../../../../utils/status';
+import { moneyInput, priceError } from '../../../../utils/productEditor';
 
 const digits = (value) => String(value ?? '').replace(/\D/g, '');
 
@@ -26,6 +27,11 @@ function VariantTable({ product, onAction, busy }) {
   const { t, language } = useLanguage();
   const [dialog, setDialog] = useState(null); // { type: 'price'|'info'|'stock'|'add', variant }
   const [form, setForm] = useState({});
+  const [priceRows, setPriceRows] = useState(null);
+  const [priceVersion, setPriceVersion] = useState(null);
+  const [bulkPrice, setBulkPrice] = useState({ priceMinor: '', compareAtPriceMinor: '' });
+  const [clearCompare, setClearCompare] = useState(false);
+  const [priceMessage, setPriceMessage] = useState('');
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value?.target ? value.target.value : value }));
 
   const open = (type, variant) => {
@@ -40,6 +46,25 @@ function VariantTable({ product, onAction, busy }) {
   };
 
   const close = () => setDialog(null);
+
+  const editPrices = () => {
+    setPriceRows(Object.fromEntries(product.variants.map(v => [v.id, { priceMinor: String(v.priceMinor), compareAtPriceMinor: v.compareAtPriceMinor == null ? '' : String(v.compareAtPriceMinor) }])));
+    setPriceVersion(product.version);
+    setPriceMessage('');
+  };
+  const savePrices = async () => {
+    for (const row of Object.values(priceRows)) {
+      const error = priceError(row);
+      if (error) { setPriceMessage(t(`seller.productForm.validation.${error}`)); return; }
+    }
+    setPriceMessage('');
+    const ok = await onAction('bulkPrice', null, { expectedVersion: priceVersion, items: Object.entries(priceRows).map(([variantId, row]) => ({ variantId, priceMinor: Number(row.priceMinor), compareAtPriceMinor: row.compareAtPriceMinor === '' ? null : Number(row.compareAtPriceMinor) })) });
+    if (ok) setPriceRows(null);
+  };
+  const applyPrices = () => setPriceRows(current => Object.fromEntries(Object.entries(current).map(([id, row]) => [id, {
+    priceMinor: bulkPrice.priceMinor !== '' ? bulkPrice.priceMinor : row.priceMinor,
+    compareAtPriceMinor: clearCompare ? '' : bulkPrice.compareAtPriceMinor !== '' ? bulkPrice.compareAtPriceMinor : row.compareAtPriceMinor,
+  }])));
 
   const submit = async () => {
     const { type, variant } = dialog;
@@ -67,7 +92,21 @@ function VariantTable({ product, onAction, busy }) {
 
   return (
     <>
-      <div className="seller-table-wrap">
+      <div className="product-price-actions">
+        {priceRows ? <>
+          <Button disabled={busy} onClick={savePrices}>{t('seller.productForm.savePrices')}</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => { setPriceRows(null); setPriceMessage(''); }}>{t('common.cancel')}</Button>
+        </> : <Button variant="outline" disabled={busy || !can('shop.product.update')} onClick={editPrices}>{t('seller.productForm.editPrices')}</Button>}
+      </div>
+      {priceRows && <div className="product-bulk">
+        {['priceMinor', 'compareAtPriceMinor'].map(key => <label key={key}><span>{t(`seller.productForm.${key === 'priceMinor' ? 'price' : 'compareAt'}`)}</span>
+          <input className="cell-input" inputMode="numeric" disabled={busy || (key === 'compareAtPriceMinor' && clearCompare)} value={moneyInput(bulkPrice[key])} onChange={e => setBulkPrice({ ...bulkPrice, [key]: digits(e.target.value) })} /></label>)}
+        <label className="product-check"><input type="checkbox" disabled={busy} checked={clearCompare} onChange={e => setClearCompare(e.target.checked)} />{t('seller.productForm.clearCompare')}</label>
+        <Button variant="outline" disabled={busy} onClick={applyPrices}>{t('seller.productForm.applyAll')}</Button>
+        <p className="field__hint">{t('seller.productForm.bulkHint')}</p>
+      </div>}
+      {priceMessage && <p className="field__error" role="alert">{priceMessage}</p>}
+      <div className="seller-table-wrap" tabIndex={0} role="region" aria-label={t('seller.productForm.priceTable')}>
         <table className="seller-table">
           <thead>
             <tr>
@@ -87,8 +126,12 @@ function VariantTable({ product, onAction, busy }) {
                   <code className="sku">{variant.sellerSku}</code>
                 </td>
                 <td className="num">
-                  {formatPrice(variant.priceMinor, language)}
-                  {variant.compareAtPriceMinor && <s className="cell-sub">{formatPrice(variant.compareAtPriceMinor, language)}</s>}
+                  {priceRows ? <div className="product-price-inputs">{['priceMinor', 'compareAtPriceMinor'].map(key => <label key={key}>
+                    <span>{t(`seller.productForm.${key === 'priceMinor' ? 'price' : 'compareAt'}`)}</span>
+                    <input className="cell-input" inputMode="numeric" disabled={busy} value={moneyInput(priceRows[variant.id]?.[key])} aria-label={`${variantLabel(product, variant)} — ${t(`seller.productForm.${key === 'priceMinor' ? 'price' : 'compareAt'}`)}`}
+                      onChange={e => setPriceRows(current => ({ ...current, [variant.id]: { ...current[variant.id], [key]: digits(e.target.value) } }))} />
+                  </label>)}</div> : <>{formatPrice(variant.priceMinor, language)}
+                    {variant.compareAtPriceMinor != null && <s className="cell-sub">{formatPrice(variant.compareAtPriceMinor, language)}</s>}</>}
                 </td>
                 <td className="num">
                   <span className={variant.availableQuantity <= 0 ? 'text-danger' : variant.availableQuantity <= variant.reorderPoint ? 'text-warning' : ''}>{variant.availableQuantity}</span>
@@ -98,19 +141,19 @@ function VariantTable({ product, onAction, busy }) {
                   <StatusBadge tone={statusTone(variant.status)}>{t(`seller.variantStatus.${variant.status}`)}</StatusBadge>
                 </td>
                 <td className="actions">
-                  <button type="button" className="text-btn" disabled={busy || !can('shop.sku.manage')} onClick={() => open('price', variant)}>
+                  <button type="button" className="text-btn" disabled={busy || !!priceRows || !can('shop.sku.manage')} onClick={() => open('price', variant)}>
                     {t('seller.variantTable.editPrice')}
                   </button>
-                  <button type="button" className="text-btn" disabled={busy || !can('shop.inventory.adjust')} onClick={() => open('stock', variant)}>
+                  <button type="button" className="text-btn" disabled={busy || !!priceRows || !can('shop.inventory.adjust')} onClick={() => open('stock', variant)}>
                     {t('seller.variantTable.editStock')}
                   </button>
-                  <button type="button" className="text-btn" disabled={busy || !can('shop.sku.manage')} onClick={() => open('info', variant)}>
+                  <button type="button" className="text-btn" disabled={busy || !!priceRows || !can('shop.sku.manage')} onClick={() => open('info', variant)}>
                     {t('common.edit')}
                   </button>
                   <button
                     type="button"
                     className={`text-btn ${variant.status === 'ACTIVE' ? 'text-btn--danger' : ''}`}
-                    disabled={busy || !can('shop.sku.manage')}
+                    disabled={busy || !!priceRows || !can('shop.sku.manage')}
                     onClick={() => onAction('status', variant, { status: variant.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })}
                   >
                     {variant.status === 'ACTIVE' ? t('seller.variantTable.disable') : t('seller.variantTable.enable')}
@@ -122,7 +165,7 @@ function VariantTable({ product, onAction, busy }) {
         </table>
       </div>
       <div className="variant-table__foot">
-        <Button variant="outline" size="sm" disabled={busy || !can('shop.sku.manage')} onClick={() => open('add')}>
+        <Button variant="outline" size="sm" disabled={busy || !!priceRows || !can('shop.sku.manage')} onClick={() => open('add')}>
           + {t('seller.variantTable.addVariant')}
         </Button>
         <span className="cell-sub">{t('seller.variantTable.optionsLocked')}</span>
