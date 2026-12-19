@@ -20,10 +20,20 @@ for (const mode of ['MOCK', 'GHN_STAGING', 'MANUAL']) {
     assert.equal(so.status, 'DELIVERED');
     assert.equal(applyCarrierEvent(db, so, event), 'DUPLICATE');
     assert.equal(so.shipment.events.length, 1);
-    assert.equal(db.cod[0].status, 'COLLECTED');
+    if (mode === 'MANUAL') {
+      // Real carrier: money is only "collected"; finance must reconcile the remittance by hand.
+      assert.equal(db.cod[0].status, 'COLLECTED');
+      assert.equal(runSettlement(db).released, 0);
+      db.cod[0].status = 'RECONCILED';
+    } else {
+      // Simulated carrier has no real money: collected + remitted are recorded at once, nobody reconciles.
+      assert.equal(db.cod[0].status, 'RECONCILED');
+      assert.deepEqual(db.cod[0].events.map((e) => e.toStatus), ['COLLECTED', 'RECONCILED']);
+      assert.equal(db.cod[0].reconciledBy, null);
+      assert.match(db.cod[0].reconciliationReference, /^SIMULATED-REMITTANCE:/);
+    }
     assert.equal(runSettlement(db).released, 0);
-    // Simulate finance reconciliation and independently verified buyer receipt.
-    db.cod[0].status = 'RECONCILED';
+    // Independently verified buyer receipt.
     so.status = 'COMPLETED';
     so.buyerReceivedConfirmedAt = new Date().toISOString();
     db.shippingDisputes = [{ shopOrderId: 'so', status: 'OPEN' }];

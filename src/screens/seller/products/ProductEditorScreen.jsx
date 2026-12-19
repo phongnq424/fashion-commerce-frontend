@@ -18,19 +18,19 @@ import {
   reorderImages,
   setPrimaryImage,
   unpublishProduct,
+  updateInventories,
   updateInventory,
   updateOptionValue,
   updateProduct,
   updateVariant,
   updateVariantOptions,
-  updateVariantPrice,
-  updateVariantPrices,
+  updateVariants,
   updateImageColor,
   updateVariantStatus,
   uploadProductImage,
 } from '../../../services/seller/sellerProductService';
 import { formatDateTime, statusTone } from '../../../utils/status';
-import { imageColorCode, imageColorValueId, validateVariantMatrix } from '../../../utils/productEditor';
+import { imageColorCode, imageColorValueId, missingSelections, newVariantRequest, selectionsKey, validateVariantMatrix } from '../../../utils/productEditor';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 import BasicInfoFields from './components/BasicInfoFields';
@@ -58,6 +58,7 @@ const ERROR_KEYS = {
   PRODUCT_PRICE_INVALID: 'seller.products.errors.price',
   PRODUCT_COMPARE_PRICE_INVALID: 'seller.products.errors.comparePrice',
   INVENTORY_BELOW_RESERVED: 'seller.products.errors.belowReserved',
+  INVENTORY_CHANGED: 'seller.variantTable.inventoryChanged',
   PRODUCT_IMAGE_COLOR_INVALID: 'seller.productForm.invalidImageColor',
 };
 
@@ -140,11 +141,14 @@ function CreateForm({ shopId, onNotify }) {
     }
   };
 
-  const move = (id, dir) =>
+  // Đổi chỗ 2 ảnh (ảnh liền kề trong danh sách đang hiện — có thể đang lọc theo màu)
+  const move = (id, targetId) =>
     setImages((list) => {
-      const index = list.findIndex((img) => img.id === id);
+      const from = list.findIndex((img) => img.id === id);
+      const to = list.findIndex((img) => img.id === targetId);
+      if (from < 0 || to < 0) return list;
       const next = [...list];
-      [next[index], next[index + dir]] = [next[index + dir], next[index]];
+      [next[from], next[to]] = [next[to], next[from]];
       return next;
     });
 
@@ -268,30 +272,88 @@ function EditForm({ shopId, productId, onNotify }) {
   const saveBasic = () => {
     const next = validateBasic(basic, t);
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length) {
+      // Nút lưu ở cuối trang, lỗi hiện ở khung Thông tin cơ bản phía trên -> cuộn lên cho thấy lỗi
+      document.getElementById('product-basic')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     run(() => updateProduct(shopId, productId, { expectedVersion: v, ...basic }), 'seller.productForm.saved');
   };
 
   const sorted = [...product.images].sort((a, b) => a.sortOrder - b.sortOrder);
-  const moveImage = (id, dir) => {
-    const index = sorted.findIndex((img) => img.id === id);
+  const moveImage = (id, targetId) => {
+    const from = sorted.findIndex((img) => img.id === id);
+    const to = sorted.findIndex((img) => img.id === targetId);
+    if (from < 0 || to < 0) return;
     const order = [...sorted];
-    [order[index], order[index + dir]] = [order[index + dir], order[index]];
+    [order[from], order[to]] = [order[to], order[from]];
     run(() => reorderImages(shopId, productId, { expectedVersion: v, items: order.map((img, i) => ({ imageId: img.id, sortOrder: i })) }));
   };
 
+  // Tạo lần lượt từng SKU (mỗi lần dùng version mới nhất). Lỗi giữa chừng -> nạp lại để bảng khớp dữ liệu thật.
+  const createVariants = async (base, list) => {
+    let current = base;
+    try {
+      for (const selections of list) {
+        current = await addVariant(shopId, productId, { expectedVersion: current.version, ...newVariantRequest(current, selections) });
+      }
+    } catch (error) {
+      load();
+      throw error;
+    }
+    return current;
+  };
+
+  // Bảng sửa nhanh: lưu phần SKU (giá, mã, kiện hàng, bật/tắt) rồi tồn kho; mỗi phần lưu cả lô hoặc không gì.
+  // Trả về phần nào đã lưu để bảng chỉ xoá đánh dấu của phần đó.
+  const quickSave = async ({ variants, inventory }) => {
+    const saved = { variants: variants.length === 0, inventory: inventory.length === 0 };
+    setBusy(true);
+    try {
+      if (variants.length) {
+        setProduct(await updateVariants(shopId, productId, { expectedVersion: v, items: variants }));
+        saved.variants = true;
+      }
+      if (inventory.length) {
+        setProduct(await updateInventories(shopId, productId, { items: inventory }));
+        saved.inventory = true;
+      }
+      onNotify?.('success', t('seller.variantTable.saved'));
+    } catch (error) {
+      console.error(error);
+      onNotify?.('error', t(ERROR_KEYS[error?.code] ?? 'account.actionError'));
+      if (['PRODUCT_VERSION_CONFLICT', 'INVENTORY_CHANGED'].includes(error?.code)) load();
+    } finally {
+      setBusy(false);
+    }
+    return saved;
+  };
+
   const variantAction = async (type, variant, payload) => {
-    if (type === 'bulkPrice') return run(() => updateVariantPrices(shopId, productId, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
-    if (type === 'price') return run(() => updateVariantPrice(shopId, productId, variant.id, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
-    if (type === 'status') return run(() => updateVariantStatus(shopId, productId, variant.id, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
-    if (type === 'info') return run(() => updateVariant(shopId, productId, variant.id, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
-    if (type === 'stock') return run(() => updateInventory(shopId, variant.id, payload), 'seller.inventory.saved');
-    if (type === 'add') return run(() => addVariant(shopId, productId, { expectedVersion: v, ...payload }), 'seller.variantTable.added');
-    // Backend không cho đổi size/màu của SKU đã tạo -> tạo SKU mới đúng phân loại, chuyển phần tồn
-    // có thể bán sang, rồi tắt SKU cũ (giữ lại SKU cũ vì có thể đã nằm trong đơn hàng).
-    if (type === 'valueAdd') return run(() => addOptionValue(shopId, productId, payload.optionType, { expectedVersion: v, ...payload }), 'seller.optionManager.added');
+    // Thêm size/màu -> tự tạo SKU cho mọi tổ hợp mới (giá/kiện hàng lấy từ SKU cùng size hoặc cùng màu, tồn = 0),
+    // để bảng SKU luôn đủ size × màu giống lúc tạo sản phẩm.
+    if (type === 'valueAdd') {
+      let created = 0;
+      const ok = await run(async () => {
+        const before = new Set(missingSelections(product).map(selectionsKey));
+        const updated = await addOptionValue(shopId, productId, payload.optionType, { expectedVersion: v, ...payload });
+        const fresh = missingSelections(updated).filter((selections) => !before.has(selectionsKey(selections)));
+        const result = await createVariants(updated, fresh);
+        created = fresh.length;
+        return result;
+      }, null);
+      if (ok) onNotify?.('success', created ? t('seller.optionManager.addedWithSkus', { count: created }) : t('seller.optionManager.added'));
+      return ok;
+    }
+    if (type === 'fillMissing') {
+      const ok = await run(() => createVariants(product, payload.selections), null);
+      if (ok) onNotify?.('success', t('seller.variantTable.missingCreated', { count: payload.selections.length }));
+      return ok;
+    }
     if (type === 'valueUpdate') return run(() => updateOptionValue(shopId, productId, payload.optionType, payload.valueId, { expectedVersion: v, ...payload }), 'seller.productForm.saved');
     if (type === 'valueDelete') return run(() => deleteOptionValue(shopId, productId, payload.optionType, payload.valueId, v), 'seller.optionManager.deleted');
+    // Đổi size/màu của 1 SKU. SKU đã có đơn thì backend không cho đổi -> tạo SKU mới đúng phân loại,
+    // chuyển phần tồn có thể bán sang, rồi tắt SKU cũ (giữ lại SKU cũ vì có thể đã nằm trong đơn hàng).
     if (type === 'options') {
       let fallback = false;
       const ok = await run(async () => {
@@ -304,7 +366,7 @@ function EditForm({ shopId, productId, onNotify }) {
           return null;
         }
         const info = payload.info;
-        if (info.sellerSku !== variant.sellerSku || (info.barcode ?? null) !== (variant.barcode ?? null) || info.weightGrams !== variant.weightGrams) {
+        if (info.sellerSku !== variant.sellerSku || (info.barcode ?? null) !== (variant.barcode ?? null) || ['weightGrams', 'lengthMm', 'widthMm', 'heightMm'].some(key => info[key] !== variant[key])) {
           try {
             updated = await updateVariant(shopId, productId, variant.id, { expectedVersion: updated.version, ...info });
           } catch (error) {
@@ -355,17 +417,17 @@ function EditForm({ shopId, productId, onNotify }) {
             <span>{t('seller.productForm.removedNote')}</span>
           </p>
         )}
-        <section className="account-card">
+        <section className="account-card" id="product-basic">
           <h2 className="account-card__title seller-section-title">{t('seller.productForm.basicTitle')}</h2>
           <BasicInfoFields value={basic} categories={categories} errors={errors} onChange={(key, value) => setBasic((b) => ({ ...b, [key]: value }))} />
-          <div className="seller-form__actions product-save">
-            <Button variant="ghost" disabled={busy} onClick={() => setBasic(basicFrom(product))}>
-              {t('seller.productForm.reset')}
-            </Button>
-            <Button disabled={busy || !can('shop.product.update')} onClick={saveBasic}>
-              {t('seller.productForm.saveInfo')}
-            </Button>
+        </section>
+        <section className="account-card product-variants">
+          <div className="product-price-heading seller-section-title">
+            <h2 className="account-card__title">{t('seller.productForm.variantsTitle')}</h2>
+            <span className="seller-toolbar__count">{t('seller.products.variants', { active: product.variants.filter((x) => x.status === 'ACTIVE').length, total: product.variants.length })}</span>
           </div>
+          <OptionManager product={product} busy={busy} onAction={(type, payload) => variantAction(type, null, payload)} />
+          <VariantTable product={product} busy={busy} onAction={variantAction} onSave={quickSave} />
         </section>
         <section className="account-card">
           <h2 className="account-card__title seller-section-title">{t('seller.productForm.imagesTitle')}</h2>
@@ -379,14 +441,6 @@ function EditForm({ shopId, productId, onNotify }) {
             onPrimary={(id) => run(() => setPrimaryImage(shopId, productId, id, v), 'seller.productForm.saved')}
             onMove={moveImage}
           />
-        </section>
-        <section className="account-card seller-card">
-          <div className="seller-toolbar">
-            <h2 className="account-card__title">{t('seller.productForm.variantsTitle')}</h2>
-            <span className="seller-toolbar__count">{t('seller.products.variants', { active: product.variants.filter((x) => x.status === 'ACTIVE').length, total: product.variants.length })}</span>
-          </div>
-          <OptionManager product={product} busy={busy} onAction={(type, payload) => variantAction(type, null, payload)} />
-          <VariantTable product={product} busy={busy} onAction={variantAction} />
         </section>
       </div>
 
@@ -434,6 +488,19 @@ function EditForm({ shopId, productId, onNotify }) {
           <span>{t('seller.productForm.versionNote')}</span>
         </p>
       </aside>
+
+      {/* Nút lưu ở CUỐI TRANG (lưu phần Thông tin cơ bản; các phần khác lưu ngay khi đổi) */}
+      <section className="account-card product-save-bar">
+        <p className="field__hint">{t('seller.productForm.saveBarHint')}</p>
+        <div className="seller-form__actions">
+          <Button variant="ghost" disabled={busy} onClick={() => setBasic(basicFrom(product))}>
+            {t('seller.productForm.reset')}
+          </Button>
+          <Button disabled={busy || !can('shop.product.update')} onClick={saveBasic}>
+            {t('seller.productForm.saveInfo')}
+          </Button>
+        </div>
+      </section>
     </div>
   );
 }
@@ -441,7 +508,7 @@ function EditForm({ shopId, productId, onNotify }) {
 /**
  * /seller/products/new          — Thêm sản phẩm (POST /shops/{shopId}/products, tạo xong là Bản nháp; có nút "Lưu & đăng bán")
  * /seller/products/:productId   — Sửa sản phẩm (mỗi phần lưu riêng bằng API tương ứng, kèm version)
- * Bố cục: [thông tin cơ bản / hình ảnh / phân loại & SKU] | [cột phải: trạng thái + nút đăng bán]
+ * Cùng thứ tự ở hai chế độ: thông tin cơ bản / phân loại & SKU / hình ảnh / đăng bán.
  */
 function ProductEditorScreen({ onNotify }) {
   const { t } = useLanguage();

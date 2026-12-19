@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import Icon from '../../../components/common/Icon';
+import ImageThumbs from '../../../components/common/ImageThumbs';
 import StarRating from '../../../components/common/StarRating';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../hooks/useLanguage';
@@ -137,11 +138,7 @@ function ProductReviews({ product }) {
                     <p className="review__meta">{formatDate(review.date, language)}</p>
                     {review.title && <p className="review__name">{review.title}</p>}
                     <p className="review__comment">{review.comment}</p>
-                    {review.mediaUrls?.length > 0 && <ul className="image-urls">
-                      {review.mediaUrls.filter(Boolean).map((url) => <li key={url} className="image-urls__item">
-                        <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Ảnh đánh giá" /></a>
-                      </li>)}
-                    </ul>}
+                    <ImageThumbs urls={review.mediaUrls} alt={t('imageViewer.reviewPhoto')} />
                     {review.sellerReply && (
                       <p className="review__comment" style={{ borderLeft: '3px solid currentColor', paddingLeft: 12, opacity: 0.85 }}>
                         <strong>{t('market.reviews.sellerReply')}:</strong> {review.sellerReply}

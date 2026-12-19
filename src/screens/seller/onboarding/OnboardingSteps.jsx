@@ -4,6 +4,7 @@ import Icon from '../../../components/common/Icon';
 import Input from '../../../components/common/Input';
 import FieldSelect from '../../../components/common/FieldSelect';
 import Textarea from '../../../components/common/Textarea';
+import ZoomableImage from '../../../components/common/ZoomableImage';
 import { STORAGE_KEYS } from '../../../constants/storageKeys';
 import { useAuth } from '../../../hooks/useAuth';
 import { sellerPolicyPage } from '../../../data/policyContent';
@@ -169,6 +170,22 @@ function ImageField({ label, hint, value, onChange, error, ratio = 'square', req
       setBusy(false);
     }
   };
+  // Giấy tờ đã lưu là ảnh RIÊNG TƯ (link ký chỉ sống 60 giây): tự xin link để hiện ảnh xem trước,
+  // và mỗi lần phóng to xin link mới.
+  const savedPrivate = Boolean(loadPreview && value && !URL.test(value) && !preview.startsWith('blob:'));
+  const savedResolve = savedPrivate ? async () => (await loadPreview())?.url : undefined;
+  useEffect(() => {
+    if (!loadPreview || !value || URL.test(value) || preview || previewUrl) return undefined;
+    let active = true;
+    loadPreview()
+      .then((result) => active && result?.url && setPreview(result.url))
+      .catch(() => {}); // không lấy được -> vẫn còn nút "Xem ảnh đã lưu" để thử lại
+    return () => {
+      active = false;
+    };
+    // loadPreview là hàm viết thẳng ở trang cha; chỉ tự tải lại khi đổi ảnh
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   const hasImage = Boolean(value || src);
   const message = error || uploadError;
   return (
@@ -178,10 +195,18 @@ function ImageField({ label, hint, value, onChange, error, ratio = 'square', req
         {required && <span className="field__required"> *</span>}
       </span>
       <div className="image-field__body">
-        <label htmlFor={inputId} className={`image-field__preview image-field__preview--${ratio}${busy ? ' is-busy' : ''}`} title={hasImage ? t('seller.imageField.change') : t('seller.imageField.choose')}>
-          {src ? <img src={src} alt="" /> : <Icon name="image" size={22} />}
-          {busy && <span className="image-field__spinner" aria-hidden="true" />}
-        </label>
+        {src ? (
+          // Đã có ảnh: bấm ảnh -> phóng to (đổi ảnh bằng nút "Đổi ảnh" bên cạnh)
+          <div className={`image-field__preview image-field__preview--${ratio}${busy ? ' is-busy' : ''}`}>
+            <ZoomableImage key={src} src={src} alt={label} resolve={savedResolve} />
+            {busy && <span className="image-field__spinner" aria-hidden="true" />}
+          </div>
+        ) : (
+          <label htmlFor={inputId} className={`image-field__preview image-field__preview--${ratio}${busy ? ' is-busy' : ''}`} title={hasImage ? t('seller.imageField.change') : t('seller.imageField.choose')}>
+            <Icon name="image" size={22} />
+            {busy && <span className="image-field__spinner" aria-hidden="true" />}
+          </label>
+        )}
         <div className="image-field__side">
           <label htmlFor={inputId} className="btn btn--outline btn--sm image-field__pick" aria-disabled={busy}>
             <Icon name="upload" size={14} />

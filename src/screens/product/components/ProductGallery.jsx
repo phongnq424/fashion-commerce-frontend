@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../../../components/common/Icon';
+import ZoomableImage from '../../../components/common/ZoomableImage';
 import { useLanguage } from '../../../hooks/useLanguage';
 
 /**
@@ -37,11 +38,14 @@ function ProductGallery({ images, name, activeIndex, onChange, badge }) {
     <div className="gallery" aria-label={t('productDetail.gallery')} role="region">
       <div className="gallery__main">
         {current && !failed[current] ? (
-          <img
+          // Bấm ảnh lớn -> phóng to toàn màn hình, xem lần lượt cả bộ ảnh (‹ › hoặc phím ← →)
+          <ZoomableImage
+            key={current}
             src={current}
             alt={t('productDetail.imageAlt', { name, index: activeIndex + 1, total })}
-            className="gallery__image"
-            onError={() => setFailed((prev) => ({ ...prev, [current]: true }))}
+            imgClassName="gallery__image"
+            gallery={images.map((src, index) => ({ src, alt: t('productDetail.imageAlt', { name, index: index + 1, total }) }))}
+            index={activeIndex}
           />
         ) : (
           <div className="gallery__placeholder" role="img" aria-label={t('product.imageMissing')}>

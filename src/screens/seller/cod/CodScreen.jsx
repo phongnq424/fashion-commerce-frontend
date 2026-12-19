@@ -69,12 +69,12 @@ function CodTable({ shopId }) {
           <span className="seller-stat__label">{t('seller.cod.stats.awaiting')}</span>
         </li>
         <li className="seller-stat">
-          <span className="seller-stat__value">{formatPrice(sum(['COLLECTED']), language)}</span>
+          <span className="seller-stat__value">{formatPrice(sum(['COLLECTED', 'RECONCILED']), language)}</span>
           <span className="seller-stat__label">{t('seller.cod.stats.collected')}</span>
         </li>
         <li className="seller-stat">
-          <span className="seller-stat__value">{formatPrice(sum(['RECONCILED']), language)}</span>
-          <span className="seller-stat__label">{t('seller.cod.stats.reconciled')}</span>
+          <span className="seller-stat__value">{formatPrice(releases.reduce((s, r) => s + r.netMinor, 0), language)}</span>
+          <span className="seller-stat__label">{t('seller.cod.stats.released')}</span>
         </li>
       </ul>
 
@@ -249,9 +249,10 @@ function CodTable({ shopId }) {
 }
 
 /**
- * /seller/cod — Thu hộ COD (CHỈ XEM): GET /shops/{shopId}/cod-payments và /settlement-releases.
- * 3 ô tổng tiền • tab trạng thái • bảng từng đơn + lịch sử • bảng giải ngân do hệ thống thực hiện.
- * Ghi nhận đã thu: hãng/vận hành nền tảng; đối soát: bộ phận tài chính; giải ngân: hệ thống, một lần/đơn.
+ * /seller/cod — Tiền hàng COD (CHỈ XEM): GET /shops/{shopId}/cod-payments và /settlement-releases.
+ * Shop không thu tiền: hãng vận chuyển thu hộ khi giao, chuyển về sàn; sàn trả về shop (giải ngân) một lần/đơn
+ * khi đơn hoàn tất. Vận chuyển mô phỏng: "đã thu" + "đã về sàn" do hệ thống ghi ngay khi giao xong.
+ * 3 ô tổng tiền (hãng chưa thu • hãng đã thu • đã trả về shop) • bảng từng đơn + lịch sử • bảng giải ngân.
  */
 function CodScreen() {
   const { t } = useLanguage();

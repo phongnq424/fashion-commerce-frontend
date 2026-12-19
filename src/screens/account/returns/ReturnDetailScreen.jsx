@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Button from '../../../components/common/Button';
-import PrivateEvidence from '../../../components/common/PrivateEvidence';
+import EvidenceGallery from '../../../components/common/EvidenceGallery';
 import Dialog from '../../../components/common/Dialog';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
@@ -234,16 +234,8 @@ function ReturnDetailScreen({ onNotify }) {
                 </div>
               )}
             </dl>
-            {data.evidenceKeys?.length > 0 && (
-              <ul className="image-urls return-evidence">
-                {data.evidenceKeys.map((key, index) => (
-                  <li key={key} className="image-urls__item">
-                    <PrivateEvidence evidenceKey={key} label={t('returns.evidence')}
-                      loadUrl={() => getBuyerEvidenceUrl(data.id, index)} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            <EvidenceGallery className="return-evidence" keys={data.evidenceKeys} label={t('returns.evidence')}
+              loadUrl={(index) => getBuyerEvidenceUrl(data.id, index)} />
           </section>
         </div>
 

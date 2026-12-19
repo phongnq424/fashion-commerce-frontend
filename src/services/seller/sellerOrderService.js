@@ -36,7 +36,8 @@ export const SHOP_ORDER_STATUSES = [
   'RETURNED',
 ];
 export const CANCELLABLE = ['PENDING_CONFIRMATION', 'PROCESSING', 'READY_TO_SHIP'];
-export const SHIPPING_MODES = ['MOCK', 'GHN_STAGING', 'MANUAL'];
+// Only the simulator is offered in the UI; other providers remain supported by the backend.
+export const SHIPPING_MODES = ['MOCK'];
 
 const list = (shopId) => `/shops/${enc(shopId)}/orders`;
 const path = (shopId, shopOrderId) => `/shops/${enc(shopId)}/orders/${enc(shopOrderId)}`;
@@ -87,8 +88,9 @@ export function toParcelRequest(form) {
   };
 }
 
-export function getShippingModes() {
-  return apiClient.get('/shipping/modes');
+export async function getShippingModes() {
+  const modes = await apiClient.get('/shipping/modes');
+  return modes.filter((mode) => SHIPPING_MODES.includes(mode.mode));
 }
 
 export function quoteShipping(shopId, shopOrderId, form) {

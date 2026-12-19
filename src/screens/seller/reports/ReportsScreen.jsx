@@ -99,6 +99,7 @@ function ReportsPanel({ shopId, onNotify }) {
                 {[
                   ['gross', data.sales.finance.grossSalesMinor, 'tag'],
                   ['fee', data.sales.finance.platformFeeMinor - data.sales.finance.feeReversedMinor, 'receipt'],
+                  ['shipping', data.sales.finance.carrierFeeMinor ?? 0, 'truck'],
                   ['refunded', data.sales.finance.refundedMinor, 'swap'],
                   ['net', data.sales.finance.netRevenueMinor, 'wallet'],
                 ].map(([id, value, icon]) => (
@@ -133,6 +134,7 @@ function ReportsPanel({ shopId, onNotify }) {
                     <th className="num">{t('market.reports.settledOrders')}</th>
                     <th className="num">{t('market.reports.gross')}</th>
                     <th className="num">{t('market.reports.fee')}</th>
+                    <th className="num">{t('market.reports.shipping')}</th>
                     <th className="num">{t('market.reports.net')}</th>
                     <th className="reports-bar-col" aria-hidden="true" />
                   </tr>
@@ -144,13 +146,14 @@ function ReportsPanel({ shopId, onNotify }) {
                       <td className="num">{d.settledOrders}</td>
                       <td className="num">{price(d.grossSalesMinor)}</td>
                       <td className="num">{price(d.platformFeeMinor)}</td>
+                      <td className="num">{price(d.carrierFeeMinor ?? 0)}</td>
                       <td className="num"><strong>{price(d.netRevenueMinor)}</strong></td>
                       <td aria-hidden="true">
                         <span className="reports-bar"><span style={{ width: `${Math.max(0, (d.netRevenueMinor / maxDaily) * 100)}%` }} /></span>
                       </td>
                     </tr>
                   ))}
-                  {data.sales.daily.length === 0 && <tr><td colSpan={6}><ReportEmpty text={t('market.reports.empty')} /></td></tr>}
+                  {data.sales.daily.length === 0 && <tr><td colSpan={7}><ReportEmpty text={t('market.reports.empty')} /></td></tr>}
                 </tbody>
               </table>
             </div>

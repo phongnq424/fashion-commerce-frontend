@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import Button from '../../../../components/common/Button';
 import Icon from '../../../../components/common/Icon';
 import { useLanguage } from '../../../../hooks/useLanguage';
-import { CANCELLABLE_ORDER_STATUSES } from '../../../../services/myOrderService';
+import { isOrderCancellable } from '../../../../services/myOrderService';
 import { formatDeliveryRange, getDeliveryEstimate } from '../../../../utils/delivery';
 import { formatPrice } from '../../../../utils/format';
 import { formatDateTime, formatOptions, statusTone } from '../../../../utils/status';
@@ -50,7 +50,8 @@ function OrderCard({ order, onCancel }) {
   const payStatus = order.paymentStatus ? t(`paymentStatus.${order.paymentStatus}`) : '';
   const payment = payStatus && payStatus !== method ? `${method} · ${payStatus}` : method;
 
-  const cancellable = CANCELLABLE_ORDER_STATUSES.includes(order.status);
+  // Use the backend cancellation flag for both summary and expanded order data.
+  const cancellable = isOrderCancellable(order);
   const shipping = ['PROCESSING', 'SHIPPED', 'PARTIALLY_SHIPPED'].includes(order.status);
   const completed = order.status === 'COMPLETED';
   const cancelled = ['CANCELLED', 'PARTIALLY_CANCELLED'].includes(order.status);

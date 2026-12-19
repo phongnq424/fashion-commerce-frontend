@@ -4,9 +4,141 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import test from 'node:test';
 import { imageColorCode, imageColorValueId, priceError, validateVariantMatrix } from '../utils/productEditor.js';
+import { COLOR_PRESETS, firstUnusedSelections, missingSelections, newVariantRequest, optionValueError, presetOptionValue, selectionsKey } from '../utils/productEditor.js';
+import { changedCells, cleanCell, parseClipboardGrid, quickEditRequests, sortVariants } from '../utils/productEditor.js';
 import { sellerRegistrationState } from '../utils/sellerRegistration.js';
+import { DEFAULT_PACKAGING, packagingFromVariant, packagingRequest, packagingError } from '../utils/productEditor.js';
+import { parcelFromOrder, shippingAmounts } from '../utils/shipping.js';
 
 // Exercise the real service code with a transport stub, without browser/Vite globals.
+test('shared product options reject duplicate codes and recognise existing colour labels independently of their codes', () => {
+  const values = [{ id: 'black', code: 'OLD_BLACK_01', label: 'Đen' }, { code: 'XL', label: 'XL' }];
+  assert.equal(presetOptionValue(values, COLOR_PRESETS[0]).id, 'black');
+  assert.equal(presetOptionValue([{ code: 'B', label: 'Black' }], COLOR_PRESETS[0]).code, 'B');
+  assert.equal(optionValueError(values, { code: 'DEN', label: 'đen' }), 'duplicated');
+  assert.equal(optionValueError(values, { code: 'XL', label: 'Extra large' }), 'duplicated');
+  assert.equal(optionValueError(values, { code: 'XL', label: 'Extra large' }, 'XL'), null);
+  assert.equal(optionValueError(values, { code: 'X', label: '  ' }), 'labelRequired');
+  assert.equal(optionValueError(Array.from({ length: 100 }, (_, index) => ({ code: String(index), label: String(index) })), { code: 'NEW', label: 'New' }), 'limit');
+});
+
+test('new SKU suggestions choose an unused size and colour without duplicating disabled SKUs', () => {
+  const product = { options: [{ type: 'SIZE', values: [{ code: 'S' }, { code: 'XL' }] }, { type: 'COLOR', values: [{ code: 'BLACK' }] }],
+    variants: [{ status: 'INACTIVE', selections: { SIZE: 'S', COLOR: 'BLACK' } }] };
+  assert.deepEqual(firstUnusedSelections(product), { SIZE: 'XL', COLOR: 'BLACK' });
+  product.variants.push({ selections: { SIZE: 'XL', COLOR: 'BLACK' } });
+  assert.equal(firstUnusedSelections(product), null);
+});
+
+test('quick SKU table sends only edited cells, keeps stock separate and blocks invalid rows', () => {
+  const base = { weightGrams: 300, lengthMm: 300, widthMm: 200, heightMm: 30, reorderPoint: 5, quantityReserved: 0, compareAtPriceMinor: 298000 };
+  const product = {
+    options: [{ type: 'SIZE', values: [{ code: 'S' }, { code: 'M' }] }, { type: 'COLOR', values: [{ code: 'DEN' }, { code: 'TRANG' }] }],
+    variants: [
+      { ...base, id: 'm-den', sellerSku: 'A-M-DEN', status: 'ACTIVE', selections: { SIZE: 'M', COLOR: 'DEN' }, priceMinor: 159000, quantityOnHand: 5 },
+      { ...base, id: 's-trang', sellerSku: 'A-S-TRANG', status: 'ACTIVE', selections: { SIZE: 'S', COLOR: 'TRANG' }, priceMinor: 159000, quantityOnHand: 0, quantityReserved: 2 },
+      { ...base, id: 's-den', sellerSku: 'A-S-DEN', status: 'ACTIVE', selections: { SIZE: 'S', COLOR: 'DEN' }, priceMinor: 159000, quantityOnHand: 6 },
+    ],
+  };
+  assert.deepEqual(sortVariants(product).map(v => v.id), ['s-den', 's-trang', 'm-den']);
+  // Gõ lại đúng giá trị cũ thì không tính là đã sửa
+  assert.deepEqual(changedCells(product, { 's-den': { priceMinor: '159000' } }), {});
+
+  const ok = quickEditRequests(product, {
+    's-den': { priceMinor: '149000', active: false },
+    'm-den': { quantityOnHand: '20', weightGrams: '350' },
+    's-trang': { compareAtPriceMinor: '' },
+  });
+  assert.deepEqual(ok.errors, {});
+  assert.equal(ok.count, 3);
+  assert.deepEqual(ok.variants, [
+    { variantId: 'm-den', weightGrams: 350, lengthMm: 300, widthMm: 200, heightMm: 30 },
+    { variantId: 's-trang', price: { priceMinor: 159000, compareAtPriceMinor: null } },
+    { variantId: 's-den', price: { priceMinor: 149000, compareAtPriceMinor: 298000 }, status: 'INACTIVE' },
+  ]);
+  assert.deepEqual(ok.inventory, [{ variantId: 'm-den', quantityOnHand: 20, expectedQuantityOnHand: 5, reorderPoint: 5 }]);
+
+  const bad = quickEditRequests(product, {
+    's-den': { sellerSku: 'a-m-den', compareAtPriceMinor: '100' },
+    's-trang': { quantityOnHand: '1' },
+  });
+  assert.deepEqual(bad.errors, {
+    's-den': { compareAtPriceMinor: 'seller.productForm.validation.comparePrice', sellerSku: 'seller.variantTable.skuTaken' },
+    's-trang': { quantityOnHand: 'seller.products.errors.belowReserved' },
+  });
+});
+
+test('cells pasted from a spreadsheet keep their grid and drop currency formatting', () => {
+  assert.deepEqual(parseClipboardGrid('149.000 ₫\t298.000\t10\r\n159000\t\t5\r\n'), [['149.000 ₫', '298.000', '10'], ['159000', '', '5']]);
+  assert.equal(cleanCell('priceMinor', '149.000 ₫'), '149000');
+  assert.equal(cleanCell('lengthCm', '30,5'), '30.5');
+  assert.equal(cleanCell('sellerSku', 'A-S-DEN'), 'A-S-DEN');
+});
+
+test('a new colour yields one SKU per size, copying price and parcel from the same size with zero stock', () => {
+  const product = {
+    sellerProductCode: 'SP1',
+    options: [{ type: 'SIZE', values: [{ code: 'S', label: 'S' }, { code: 'M', label: 'M' }] },
+      { type: 'COLOR', values: [{ code: 'DEN', label: 'Đen' }, { code: 'TRANG', label: 'Trắng' }] }],
+    variants: [
+      { sellerSku: 'SP1-S-DEN', status: 'ACTIVE', selections: { SIZE: 'S', COLOR: 'DEN' }, priceMinor: 100, compareAtPriceMinor: 200, weightGrams: 250, lengthMm: 300, widthMm: 200, heightMm: 30, reorderPoint: 4 },
+      { sellerSku: 'SP1-M-DEN', status: 'ACTIVE', selections: { SIZE: 'M', COLOR: 'DEN' }, priceMinor: 120, compareAtPriceMinor: null, weightGrams: 300, lengthMm: 300, widthMm: 200, heightMm: 30, reorderPoint: 5 },
+      { sellerSku: 'SP1-M-TRANG', status: 'INACTIVE', selections: { SIZE: 'X', COLOR: 'X' }, priceMinor: 1, weightGrams: 1, lengthMm: 1, widthMm: 1, heightMm: 1, reorderPoint: 0 },
+    ],
+  };
+  const missing = missingSelections(product);
+  assert.deepEqual(missing, [{ SIZE: 'S', COLOR: 'TRANG' }, { SIZE: 'M', COLOR: 'TRANG' }]);
+  assert.equal(selectionsKey({ COLOR: 'TRANG', SIZE: 'S' }), selectionsKey(missing[0]));
+  const s = newVariantRequest(product, missing[0]);
+  assert.deepEqual(s, { sellerSku: 'SP1-S-TRANG', barcode: null, selections: { SIZE: 'S', COLOR: 'TRANG' }, priceMinor: 100, compareAtPriceMinor: 200,
+    weightGrams: 250, lengthMm: 300, widthMm: 200, heightMm: 30, initialStock: 0, reorderPoint: 4 });
+  // Mã SKU gợi ý đã bị SKU khác dùng -> thêm hậu tố thay vì gửi mã trùng
+  assert.equal(newVariantRequest(product, missing[1]).sellerSku, 'SP1-M-TRANG-2');
+  assert.equal(newVariantRequest(product, missing[1]).priceMinor, 120);
+});
+
+test('receipt action uses the backend flag instead of assuming delivered means confirmable', () => {
+  const { isReceiptConfirmable } = service('./myOrderService.js', ['isReceiptConfirmable']);
+  assert.equal(isReceiptConfirmable({ status: 'DELIVERED', receiptConfirmable: false }), false);
+  assert.equal(isReceiptConfirmable({ status: 'DELIVERED', activeReturn: { id: 'r', status: 'REQUESTED' } }), false);
+  assert.equal(isReceiptConfirmable({ status: 'DELIVERED', receiptConfirmable: true }), true);
+  assert.equal(isReceiptConfirmable(null), false);
+});
+
+test('product packaging converts cm to stored mm and survives edits without losing decimals', () => {
+  const stored = { weightGrams: 450, lengthMm: 315, widthMm: 210, heightMm: 42 };
+  const form = packagingFromVariant(stored);
+  assert.equal(form.lengthCm, '31.5');
+  assert.deepEqual(packagingRequest(form), stored);
+  assert.equal(packagingError(form), null);
+  assert.equal(packagingError({ ...DEFAULT_PACKAGING, lengthCm: '0' }), 'dimensions');
+  assert.equal(packagingError({ ...DEFAULT_PACKAGING, heightCm: '200.1' }), 'dimensions');
+  assert.equal(packagingError({ ...DEFAULT_PACKAGING, widthCm: '1.23' }), 'dimensions');
+  assert.equal(packagingError({ ...DEFAULT_PACKAGING, weightGrams: '' }), 'weight');
+});
+
+test('seller shipping display uses the buyer payment after shipping vouchers and retains saved parcels', () => {
+  const plan = { mode: 'MOCK', carrierCode: 'GHN', weightGram: 1000, lengthCm: 30, widthCm: 20, heightCm: 9, feeMinor: 21500 };
+  const order = { totalMinor: 316500, items: [{ lineTotalMinor: 300000 }], shippingPlan: plan };
+  assert.deepEqual(shippingAmounts(order, 25000), { buyerPaidMinor: 16500, carrierFeeMinor: 25000, sellerExtraMinor: 8500 });
+  assert.equal(shippingAmounts(order, 10000).sellerExtraMinor, 0);
+  const initial = parcelFromOrder(order, null, {});
+  assert.equal(initial.weightGram, '1000');
+  assert.equal(initial.heightCm, '9');
+  const changed = parcelFromOrder(order, { parcel: { ...plan, weightGram: 1500 } }, {});
+  assert.equal(changed.weightGram, '1500');
+  assert.equal(order.shippingPlan.weightGram, 1000);
+});
+
+test('only the simulated shipping mode is offered to users', async () => {
+  const { getShippingModes } = service('./seller/sellerOrderService.js', ['getShippingModes'], {
+    apiClient: { get: async () => [{ mode: 'GHN_STAGING', available: true }, { mode: 'MOCK', available: true }, { mode: 'MANUAL', available: true }] },
+  });
+  const modes = await getShippingModes();
+  assert.equal(modes.length, 1);
+  assert.equal(modes[0].mode, 'MOCK');
+});
+
 test('VietQR countdown uses backend clock and never extends expiry after refresh', () => {
   const { paymentSecondsLeft, isTerminalQr } = service('./vietQrService.js', ['paymentSecondsLeft', 'isTerminalQr']);
   const now=Date.parse('2026-12-18T00:00:00Z');
@@ -99,7 +231,7 @@ test('seller image upload, colour reassignment and batch prices use matching bac
 });
 
 test('invalid variant prices, duplicate SKU and empty combinations are caught before saving', () => {
-  const row = { sellerSku: 'SKU-1', priceMinor: 159000, compareAtPriceMinor: null, weightGrams: 300, initialStock: 0, reorderPoint: 5 };
+  const row = { sellerSku: 'SKU-1', priceMinor: 159000, compareAtPriceMinor: null, weightGrams: 300, lengthMm: 300, widthMm: 200, heightMm: 30, initialStock: 0, reorderPoint: 5 };
   assert.equal(validateVariantMatrix({ variants: [row] }), null);
   assert.equal(validateVariantMatrix({ variants: [row, { ...row, sellerSku: 'sku-1' }] }), 'skuDuplicated');
   assert.equal(validateVariantMatrix({ variants: [] }), 'variantCount');

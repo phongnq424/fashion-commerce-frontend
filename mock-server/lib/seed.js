@@ -339,7 +339,7 @@ export function buildSeed() {
       updatedAt: done ? daysAgo(days - 3) : placedAt,
       items: [item],
       shipment: ['SHIPPED', 'COMPLETED'].includes(shopStatus)
-        ? { id: stableUuid(`shipment:${key}`), carrierCode: 'GHN', serviceCode: null, trackingNumber: `GHN${String(db.counters.order)}VN`, origin: shopRow.pickupAddress, destination: { ...recipient }, shippingFeeMinor: shipping, status: done ? 'DELIVERED' : 'IN_TRANSIT', shippedAt: daysAgo(days - 2), estimatedDeliveryAt: daysAgo(days - 4), deliveredAt: done ? daysAgo(days - 3) : null, createdAt: daysAgo(days - 2), updatedAt: daysAgo(days - 3), events: [{ id: stableUuid(`shipEvent:${key}:1`), status: 'PICKED_UP', location: shopRow.pickupAddress.province, description: 'Đã lấy hàng', occurredAt: daysAgo(days - 2), createdAt: daysAgo(days - 2) }, ...(done ? [{ id: stableUuid(`shipEvent:${key}:2`), status: 'DELIVERED', location: 'TP. Hồ Chí Minh', description: 'Giao hàng thành công', occurredAt: daysAgo(days - 3), createdAt: daysAgo(days - 3) }] : [{ id: stableUuid(`shipEvent:${key}:2`), status: 'IN_TRANSIT', location: 'Kho trung chuyển', description: 'Đang vận chuyển', occurredAt: daysAgo(days - 2, 18), createdAt: daysAgo(days - 2, 18) }])] }
+        ? { id: stableUuid(`shipment:${key}`), providerMode: 'MOCK', carrierCode: 'GHN', serviceCode: null, trackingNumber: `GHN${String(db.counters.order)}VN`, origin: shopRow.pickupAddress, destination: { ...recipient }, shippingFeeMinor: shipping, status: done ? 'DELIVERED' : 'IN_TRANSIT', shippedAt: daysAgo(days - 2), estimatedDeliveryAt: daysAgo(days - 4), deliveredAt: done ? daysAgo(days - 3) : null, createdAt: daysAgo(days - 2), updatedAt: daysAgo(days - 3), events: [{ id: stableUuid(`shipEvent:${key}:1`), status: 'PICKED_UP', location: shopRow.pickupAddress.province, description: 'Đã lấy hàng', occurredAt: daysAgo(days - 2), createdAt: daysAgo(days - 2) }, ...(done ? [{ id: stableUuid(`shipEvent:${key}:2`), status: 'DELIVERED', location: 'TP. Hồ Chí Minh', description: 'Giao hàng thành công', occurredAt: daysAgo(days - 3), createdAt: daysAgo(days - 3) }] : [{ id: stableUuid(`shipEvent:${key}:2`), status: 'IN_TRANSIT', location: 'Kho trung chuyển', description: 'Đang vận chuyển', occurredAt: daysAgo(days - 2, 18), createdAt: daysAgo(days - 2, 18) }])] }
         : null,
     };
     db.shopOrders.push(so);
@@ -359,20 +359,21 @@ export function buildSeed() {
       shopOrderId,
       shopOrderNumber: so.shopOrderNumber,
       shopId: shopRow.id,
-      status: done ? 'COLLECTED' : cancelled ? 'CANCELLED' : 'AWAITING_COLLECTION',
+      // Đơn mẫu giao bằng hãng mô phỏng: giao xong thì hệ thống ghi luôn đã thu + tiền đã về sàn.
+      status: done ? 'RECONCILED' : cancelled ? 'CANCELLED' : 'AWAITING_COLLECTION',
       expectedAmountMinor: so.totalMinor,
       collectedAmountMinor: done ? so.totalMinor : null,
       currency: 'VND',
       paymentStatus: done ? 'PAID' : cancelled ? 'CANCELLED' : 'AWAITING_COLLECTION',
-      collectionReference: done ? `GHN-COD-${db.counters.order}` : null,
+      collectionReference: done ? `MOCK:GHN${String(db.counters.order)}VN` : null,
       failureReason: null,
       collectedAt: done ? daysAgo(days - 3) : null,
-      collectedBy: done ? seller.id : null,
-      reconciledAt: null,
+      collectedBy: null,
+      reconciledAt: done ? daysAgo(days - 3) : null,
       reconciledBy: null,
-      reconciliationReference: null,
-      reconciliationNote: null,
-      version: done ? 1 : 0,
+      reconciliationReference: done ? `SIMULATED-REMITTANCE:MOCK:GHN${String(db.counters.order)}VN` : null,
+      reconciliationNote: done ? 'Simulated carrier remittance' : null,
+      version: done ? 2 : 0,
       createdAt: placedAt,
       updatedAt: done ? daysAgo(days - 3) : placedAt,
       events: [],

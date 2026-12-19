@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Button from '../../../components/common/Button';
-import PrivateEvidence from '../../../components/common/PrivateEvidence';
+import EvidenceGallery from '../../../components/common/EvidenceGallery';
 import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
 import Input from '../../../components/common/Input';
@@ -153,7 +153,7 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
         <section className="account-card action-panel">
           <h2 className="account-card__title">
             <Icon name="card" size={18} />
-            {t('seller.returns.panel.refundTitle')}
+            {t(data.paymentMethod === 'VIETQR' ? 'seller.returns.panel.refundTitlePlatform' : 'seller.returns.panel.refundTitle')}
           </h2>
           {data.paymentMethod === 'VIETQR' ? <p className="seller-note">{t('vietqr.sellerRefund')}</p> : <>
           <p><strong>{t('bank.refund.title')}</strong></p>
@@ -245,16 +245,8 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
                 </div>
               )}
             </dl>
-            {data.evidenceKeys?.length > 0 && (
-              <ul className="image-urls return-evidence">
-                {data.evidenceKeys.map((key, index) => (
-                  <li key={key} className="image-urls__item">
-                    <PrivateEvidence evidenceKey={key} label={t('returns.evidence')}
-                      loadUrl={() => getShopEvidenceUrl(data.shopId, data.id, index)} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            <EvidenceGallery className="return-evidence" keys={data.evidenceKeys} label={t('returns.evidence')}
+              loadUrl={(index) => getShopEvidenceUrl(data.shopId, data.id, index)} />
           </section>
         </div>
         <aside className="seller-detail__side">
@@ -268,10 +260,12 @@ function ReturnDetail({ shopId, returnId, onNotify }) {
                 <dt>{t('returns.requestedRefund')}</dt>
                 <dd>{formatPrice(data.requestedRefundMinor, language)}</dd>
               </div>
-              <div>
-                <dt>{t('seller.returns.codStatus')}</dt>
-                <dd>{data.codStatus ? t(`seller.codStatus.${data.codStatus}`) : '—'}</dd>
-              </div>
+              {data.paymentMethod === 'COD' && (
+                <div>
+                  <dt>{t('seller.returns.codStatus')}</dt>
+                  <dd>{data.codStatus ? t(`seller.codStatus.${data.codStatus}`) : '—'}</dd>
+                </div>
+              )}
               {data.refund && (
                 <>
                   <div>

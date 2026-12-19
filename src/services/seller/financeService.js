@@ -19,7 +19,7 @@ import { newIdempotencyKey } from '../orderService';
 // =====================================================================
 
 export const PAYOUT_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED', 'PAID', 'CANCELLED'];
-export const FINANCE_ENTRY_TYPES = ['SALE_CREDIT', 'PLATFORM_FEE', 'REFUND_DEBIT', 'FEE_REVERSAL', 'PAYOUT_RESERVED', 'PAYOUT_RELEASED', 'PAYOUT_PAID'];
+export const FINANCE_ENTRY_TYPES = ['SALE_CREDIT', 'PLATFORM_FEE', 'SHIPPING_FEE', 'REFUND_DEBIT', 'FEE_REVERSAL', 'PAYOUT_RESERVED', 'PAYOUT_RELEASED', 'PAYOUT_PAID'];
 
 const base = (shopId) => `/shops/${enc(shopId)}`;
 const range = ({ from, to } = {}) => {

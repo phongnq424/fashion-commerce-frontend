@@ -129,6 +129,16 @@ export function updateVariantPrices(shopId, productId, { expectedVersion, items 
   return apiClient.put(`${one(shopId, productId)}/variants/prices`, { expectedVersion, items });
 }
 
+/** Bảng sửa nhanh: giá / mã SKU / kiện hàng / bật-tắt của nhiều SKU, lưu trong 1 giao dịch. */
+export function updateVariants(shopId, productId, { expectedVersion, items }) {
+  return apiClient.put(`${one(shopId, productId)}/variants/bulk`, { expectedVersion, items });
+}
+
+/** Tồn kho nhiều SKU của 1 sản phẩm (1 giao dịch). expectedQuantityOnHand chặn ghi đè khi tồn vừa đổi. */
+export function updateInventories(shopId, productId, { items, note = null }) {
+  return apiClient.put(`${one(shopId, productId)}/inventory`, { items, note });
+}
+
 export function deleteImage(shopId, productId, imageId, expectedVersion) {
   return apiClient.delete(`${one(shopId, productId)}/images/${enc(imageId)}?expectedVersion=${expectedVersion}`);
 }

@@ -147,6 +147,7 @@ const shopProviders = (db, shop) =>
 function parcelRequest(ctx, so) {
   const b = ctx.body ?? {};
   if (so.status !== 'READY_TO_SHIP') fail(409, 'SHOP_ORDER_NOT_READY', 'Shop order must be READY_TO_SHIP');
+  if (so.shippingPlan && (b.mode !== so.shippingPlan.mode || b.carrierCode !== so.shippingPlan.carrierCode)) fail(409, 'SHIPMENT_PLAN_MISMATCH', 'Use checkout carrier and mode');
   const mode = SHIPPING_MODES.find((m) => m.mode === b.mode);
   if (!mode) bad('SHIPPING_MODE_INVALID');
   if (!mode.available) fail(422, 'GHN_STAGING_NOT_CONFIGURED', 'GHN Staging token and ShopId are not configured on the server');
@@ -531,6 +532,67 @@ export const sellerRoutes = [
     product.variants.push(newVariant(ctx.body));
     return productResponse(product);
   }],
+  ['POST', '/shops/{shopId}/products/{productId}/options/{optionType}/values', (ctx) => {
+    const { product } = shopProduct(ctx, ctx.params.shopId, ctx.params.productId);
+    const type = String(ctx.params.optionType).toUpperCase();
+    if (!['SIZE', 'COLOR'].includes(type)) bad('PRODUCT_OPTION_TYPE_INVALID');
+    const option = product.options.find(row => row.type === type);
+    const label = String(ctx.body.label ?? '').trim();
+    const code = String(ctx.body.code || slugify(label).replaceAll('-', '_')).toUpperCase();
+    if (!label || label.length > 100 || !/^[A-Z0-9_-]{1,60}$/.test(code)) bad('PRODUCT_OPTION_VALUE_INVALID');
+    if (option?.values.length >= 100) conflict('PRODUCT_OPTION_VALUE_LIMIT');
+    if (option?.values.some(value => value.code.toUpperCase() === code || value.label.trim().toLowerCase() === label.toLowerCase())) conflict('PRODUCT_OPTION_VALUE_DUPLICATED');
+    if (['HIDDEN', 'REMOVED'].includes(product.status)) conflict('PRODUCT_MODERATION_LOCKED');
+    mutate(product, ctx.body.expectedVersion);
+    const value = { id: uuid(), code, label, hexColor: type === 'COLOR' ? ctx.body.hexColor ?? null : null, sortOrder: option?.values.length ?? 0 };
+    if (option) option.values.push(value);
+    else {
+      product.options.push({ id: uuid(), type, displayName: type === 'SIZE' ? 'Kích cỡ' : 'Màu sắc', sortOrder: type === 'SIZE' ? 0 : 1, values: [value] });
+      product.variants.forEach(variant => { variant.selections = { ...variant.selections, [type]: code }; });
+    }
+    return productResponse(product);
+  }],
+  ['PATCH', '/shops/{shopId}/products/{productId}/options/{optionType}/values/{valueId}', (ctx) => {
+    const { product } = shopProduct(ctx, ctx.params.shopId, ctx.params.productId);
+    const option = product.options.find(row => row.type === ctx.params.optionType);
+    const value = option?.values.find(row => row.id === ctx.params.valueId);
+    if (!value) notFound('PRODUCT_OPTION_VALUE_NOT_FOUND');
+    const label = String(ctx.body.label ?? '').trim();
+    const code = String(ctx.body.code || (value.label === label ? value.code : slugify(label).replaceAll('-', '_'))).toUpperCase();
+    if (!label || label.length > 100 || !/^[A-Z0-9_-]{1,60}$/.test(code)) bad('PRODUCT_OPTION_VALUE_INVALID');
+    if (option.values.some(row => row.id !== value.id && (row.code.toUpperCase() === code || row.label.trim().toLowerCase() === label.toLowerCase()))) conflict('PRODUCT_OPTION_VALUE_DUPLICATED');
+    if (['HIDDEN', 'REMOVED'].includes(product.status)) conflict('PRODUCT_MODERATION_LOCKED');
+    mutate(product, ctx.body.expectedVersion);
+    product.variants.forEach(variant => { if (variant.selections?.[option.type] === value.code) variant.selections[option.type] = code; });
+    Object.assign(value, { code, label, hexColor: option.type === 'COLOR' ? ctx.body.hexColor ?? null : null });
+    return productResponse(product);
+  }],
+  ['DELETE', '/shops/{shopId}/products/{productId}/options/{optionType}/values/{valueId}', (ctx) => {
+    const { product } = shopProduct(ctx, ctx.params.shopId, ctx.params.productId);
+    const option = product.options.find(row => row.type === ctx.params.optionType);
+    const value = option?.values.find(row => row.id === ctx.params.valueId);
+    if (!value) notFound('PRODUCT_OPTION_VALUE_NOT_FOUND');
+    if (option.values.length <= 1) conflict('PRODUCT_OPTION_VALUE_LAST');
+    if (product.variants.some(variant => variant.selections?.[option.type] === value.code)) conflict('PRODUCT_OPTION_VALUE_IN_USE');
+    if (['HIDDEN', 'REMOVED'].includes(product.status)) conflict('PRODUCT_MODERATION_LOCKED');
+    mutate(product, ctx.query.get('expectedVersion'));
+    option.values = option.values.filter(row => row.id !== value.id);
+    product.images.forEach(image => { if (image.colorValueId === value.id) image.colorValueId = null; });
+    return productResponse(product);
+  }],
+  ['PUT', '/shops/{shopId}/products/{productId}/variants/{variantId}/options', (ctx) => {
+    const { product } = shopProduct(ctx, ctx.params.shopId, ctx.params.productId);
+    const variant = product.variants.find(row => row.id === ctx.params.variantId);
+    if (!variant) notFound('PRODUCT_VARIANT_NOT_FOUND');
+    const selections = ctx.body.selections ?? {};
+    if (Object.keys(selections).length !== product.options.length || product.options.some(option => !option.values.some(value => value.code === selections[option.type]))) bad('PRODUCT_OPTION_SELECTION_INVALID');
+    if (product.variants.some(row => row.id !== variant.id && product.options.every(option => row.selections?.[option.type] === selections[option.type]))) conflict('PRODUCT_VARIANT_COMBINATION_EXISTS');
+    if (variant.quantityReserved > 0 || ctx.db.shopOrders.some(order => order.items.some(item => item.variantId === variant.id))) conflict('PRODUCT_VARIANT_HAS_ORDERS');
+    if (['HIDDEN', 'REMOVED'].includes(product.status)) conflict('PRODUCT_MODERATION_LOCKED');
+    mutate(product, ctx.body.expectedVersion);
+    variant.selections = { ...selections };
+    return productResponse(product);
+  }],
   ['PATCH', '/shops/{shopId}/products/{productId}/variants/{variantId}', (ctx) => {
     const { product, shop } = shopProduct(ctx, ctx.params.shopId, ctx.params.productId);
     const v = product.variants.find((x) => x.id === ctx.params.variantId);
@@ -556,6 +618,54 @@ export const sellerRoutes = [
     if (!v) notFound('PRODUCT_VARIANT_NOT_FOUND');
     mutate(product, ctx.body.expectedVersion);
     v.status = ctx.body.status;
+    return productResponse(product);
+  }],
+  // Bảng sửa nhanh: kiểm tra cả lô trước, rồi mới ghi (giống backend).
+  ['PUT', '/shops/{shopId}/products/{productId}/variants/bulk', (ctx) => {
+    const { product, shop } = shopProduct(ctx, ctx.params.shopId, ctx.params.productId);
+    if (['HIDDEN', 'REMOVED'].includes(product.status)) conflict('PRODUCT_MODERATION_LOCKED');
+    const items = ctx.body.items ?? [];
+    if (!items.length) bad('VALIDATION_FAILED');
+    const ids = new Set();
+    const rows = items.map((item) => {
+      const v = product.variants.find((x) => x.id === item.variantId);
+      if (!v) notFound('PRODUCT_VARIANT_NOT_FOUND');
+      if (ids.has(v.id)) bad('PRODUCT_VARIANT_DUPLICATED');
+      ids.add(v.id);
+      if (item.price && item.price.compareAtPriceMinor != null && item.price.compareAtPriceMinor < item.price.priceMinor) bad('PRODUCT_COMPARE_PRICE_INVALID');
+      if (item.sellerSku && skuTaken(ctx.db, shop.id, item.sellerSku, v.id)) conflict('PRODUCT_SKU_DUPLICATED');
+      return [v, item];
+    });
+    const skus = rows.map(([v, item]) => String(item.sellerSku ?? v.sellerSku).toUpperCase());
+    if (new Set(skus).size !== skus.length) conflict('PRODUCT_SKU_DUPLICATED');
+    const activeAfter = product.variants.filter((v) => (rows.find(([row]) => row === v)?.[1].status ?? v.status) === 'ACTIVE').length;
+    if (product.status === 'ACTIVE' && activeAfter < 1) conflict('PRODUCT_LAST_ACTIVE_VARIANT');
+    mutate(product, ctx.body.expectedVersion);
+    rows.forEach(([v, item]) => {
+      if (item.price) Object.assign(v, { priceMinor: Number(item.price.priceMinor), compareAtPriceMinor: item.price.compareAtPriceMinor ?? null });
+      ['sellerSku', 'weightGrams', 'lengthMm', 'widthMm', 'heightMm', 'status'].forEach((k) => { if (item[k] != null) v[k] = item[k]; });
+    });
+    return productResponse(product);
+  }],
+  ['PUT', '/shops/{shopId}/products/{productId}/inventory', (ctx) => {
+    requireShop(ctx, ctx.params.shopId, 'inventory');
+    const { product } = shopProduct(ctx, ctx.params.shopId, ctx.params.productId);
+    const ids = new Set();
+    const rows = (ctx.body.items ?? []).map((item) => {
+      const v = product.variants.find((x) => x.id === item.variantId);
+      if (!v) notFound('PRODUCT_VARIANT_NOT_FOUND');
+      if (ids.has(v.id)) bad('PRODUCT_VARIANT_DUPLICATED');
+      ids.add(v.id);
+      if (item.expectedQuantityOnHand != null && Number(item.expectedQuantityOnHand) !== v.quantityOnHand) conflict('INVENTORY_CHANGED');
+      if (!(Number(item.quantityOnHand) >= v.quantityReserved)) conflict('INVENTORY_BELOW_RESERVED');
+      return [v, item];
+    });
+    if (!rows.length) bad('VALIDATION_FAILED');
+    rows.forEach(([v, item]) => {
+      Object.assign(v, { quantityOnHand: Number(item.quantityOnHand), reorderPoint: item.reorderPoint == null ? v.reorderPoint : Number(item.reorderPoint) });
+      refreshVariant(v);
+    });
+    product.updatedAt = now();
     return productResponse(product);
   }],
   ['POST', '/shops/{shopId}/products/{productId}/images', (ctx) => {
@@ -627,7 +737,10 @@ export const sellerRoutes = [
   }],
   ['POST', '/shops/{shopId}/orders/{shopOrderId}/cancel', (ctx) => {
     const { so } = shopOrder(ctx, ctx.params.shopId, ctx.params.shopOrderId);
-    if (!['PENDING_PAYMENT', 'PENDING_CONFIRMATION', 'PROCESSING', 'READY_TO_SHIP'].includes(so.status)) fail(409, 'SHOP_ORDER_NOT_CANCELLABLE', 'Cannot cancel');
+    if (so.status === 'CANCELLED') return shopOrderDetail(so);
+    if (!['PENDING_CONFIRMATION', 'PROCESSING', 'READY_TO_SHIP'].includes(so.status)) fail(409, 'SHOP_ORDER_NOT_CANCELLABLE', 'Cannot cancel');
+    const shipment = so.shipment;
+    if (shipment && (shipment.requestState ?? 'CONFIRMED') === 'CONFIRMED' && shipment.status !== 'CANCELLED') fail(409, 'SHOP_ORDER_NOT_CANCELLABLE', 'Carrier booking confirmed');
     if (!String(ctx.body.reason ?? '').trim()) bad();
     Object.assign(so, { cancelledAt: now(), sellerNote: ctx.body.reason });
     releaseStock(ctx.db, so);
@@ -660,7 +773,7 @@ export const sellerRoutes = [
       trackingNumber: parcel.mode === 'MANUAL' ? parcel.trackingNumber : `MOCK-${code}`,
       origin: clone(shop.pickupAddress), destination: clone(so.recipient), shippingFeeMinor: so.shippingFeeMinor,
       status: 'CREATED', providerMode: parcel.mode, requestState: 'CONFIRMED', bookingAttempt: attempt, clientOrderCode: code,
-      providerFeeMinor: parcel.mode === 'MANUAL' ? null : mockFee(parcel), lastProviderStatus: null, lastProviderError: null,
+      parcel: clone(parcel), providerFeeMinor: parcel.mode === 'MANUAL' ? null : mockFee(parcel), lastProviderStatus: null, lastProviderError: null,
       shippedAt: null, estimatedDeliveryAt: new Date(Date.now() + 3 * 86400000).toISOString(), deliveredAt: null, createdAt: at, updatedAt: at,
       events: [{ id: uuid(), status: 'CREATED', location: null, description: `${parcel.mode} booking confirmed`, occurredAt: at, createdAt: at }],
     };
@@ -761,7 +874,7 @@ export const sellerRoutes = [
     if (settlement) {
       settlement.refundedMinor += r.requestedRefundMinor;
       settlement.feeReversedMinor += feeBack;
-      settlement.netRevenueMinor = settlement.grossSalesMinor - settlement.platformFeeMinor + settlement.feeReversedMinor - settlement.refundedMinor;
+      settlement.netRevenueMinor = settlement.grossSalesMinor - settlement.platformFeeMinor + settlement.feeReversedMinor - settlement.refundedMinor - (settlement.carrierFeeMinor ?? 0);
     }
     const so = ctx.db.shopOrders.find((x) => x.id === r.shopOrderId);
     const full = r.items.every((i) => i.returnQuantity === i.purchasedQuantity) && r.items.length === so.items.length;
@@ -865,17 +978,18 @@ export const sellerRoutes = [
     const { shop } = requireShop(ctx, ctx.params.shopId, 'sales');
     const settlements = ctx.db.settlements.filter((s) => s.shopId === shop.id && inRange(s.settledAt, ctx.query));
     const orders = ctx.db.shopOrders.filter((so) => so.shopId === shop.id && inRange(so.placedAt, ctx.query));
-    const sum = (k) => settlements.reduce((n, s) => n + s[k], 0);
+    const sum = (k) => settlements.reduce((n, s) => n + (s[k] ?? 0), 0);
     const completed = orders.filter((o) => o.status === 'COMPLETED');
     const daily = new Map();
     settlements.forEach((s) => {
       const d = s.settledAt.slice(0, 10);
-      const row = daily.get(d) ?? { date: d, settledOrders: 0, grossSalesMinor: 0, platformFeeMinor: 0, refundedMinor: 0, netRevenueMinor: 0 };
+      const row = daily.get(d) ?? { date: d, settledOrders: 0, grossSalesMinor: 0, platformFeeMinor: 0, refundedMinor: 0, netRevenueMinor: 0, carrierFeeMinor: 0 };
       row.settledOrders += 1;
       row.grossSalesMinor += s.grossSalesMinor;
       row.platformFeeMinor += s.platformFeeMinor - s.feeReversedMinor;
       row.refundedMinor += s.refundedMinor;
       row.netRevenueMinor += s.netRevenueMinor;
+      row.carrierFeeMinor += s.carrierFeeMinor ?? 0;
       daily.set(d, row);
     });
     return {
@@ -883,7 +997,7 @@ export const sellerRoutes = [
       currency: 'VND',
       period: period(ctx.query),
       orders: { placed: orders.length, completed: completed.length, cancelled: orders.filter((o) => o.status === 'CANCELLED').length, returned: orders.filter((o) => o.status === 'RETURNED').length, averageCompletedOrderMinor: completed.length ? Math.round(completed.reduce((n, o) => n + o.totalMinor, 0) / completed.length) : 0 },
-      finance: { grossSalesMinor: sum('grossSalesMinor'), platformFeeMinor: sum('platformFeeMinor'), refundedMinor: sum('refundedMinor'), feeReversedMinor: sum('feeReversedMinor'), netRevenueMinor: sum('netRevenueMinor') },
+      finance: { grossSalesMinor: sum('grossSalesMinor'), platformFeeMinor: sum('platformFeeMinor'), refundedMinor: sum('refundedMinor'), feeReversedMinor: sum('feeReversedMinor'), carrierFeeMinor: sum('carrierFeeMinor'), netRevenueMinor: sum('netRevenueMinor') },
       daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)),
     };
   }],

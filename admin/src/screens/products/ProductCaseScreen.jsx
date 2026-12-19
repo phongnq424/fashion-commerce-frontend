@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Button from '@shared/components/common/Button';
 import Dialog from '@shared/components/common/Dialog';
 import Icon from '@shared/components/common/Icon';
+import ImageThumbs from '@shared/components/common/ImageThumbs';
 import StatusBadge from '@shared/components/common/StatusBadge';
 import Textarea from '@shared/components/common/Textarea';
 import { useLanguage } from '@shared/hooks/useLanguage';
@@ -10,6 +11,11 @@ import { CASE_STATUSES, getAllPages, getModerationCase, getModerationCases, mode
 import { formatDateTime, statusTone } from '@shared/utils/status';
 import AdminPage from '../components/AdminPage';
 import { ListState, Pager, ShopCell, StatusTabs, useErrorText, useShopDirectory } from '../components/AdminParts';
+
+// Bằng chứng là link ảnh (đuôi ảnh, Cloudinary, kho ảnh của BE giả) -> hiện thành ảnh
+const isImageUrl = (value) => typeof value === 'string'
+  && (/^(https?:\/\/|\/)/i.test(value))
+  && (/\.(jpe?g|png|webp|gif|avif)([?#]|$)/i.test(value) || /res\.cloudinary\.com\/|\/__mock\/uploads\//i.test(value));
 
 function CaseDialog({ caseId, shops, openByShop, onClose, onDone, onNotify }) {
   const { t, language } = useLanguage();
@@ -77,7 +83,11 @@ function CaseDialog({ caseId, shops, openByShop, onClose, onDone, onNotify }) {
           <dl className="checkout-review">
             <div className="checkout-review__row"><dt>{t('market.admin.cases.reason')}</dt><dd>{t(`market.reportReasons.${detail.reasonCode}`, { defaultValue: detail.reasonCode })}</dd></div>
             <div className="checkout-review__row"><dt>{t('market.admin.cases.description')}</dt><dd>{detail.description || '—'}</dd></div>
-            <div className="checkout-review__row"><dt>{t('market.admin.cases.evidence')}</dt><dd>{(detail.evidenceKeys ?? []).map((url) => <a key={url} href={url} target="_blank" rel="noreferrer" className="account-link">{url}</a>)}</dd></div>
+            <div className="checkout-review__row"><dt>{t('market.admin.cases.evidence')}</dt><dd>
+              {/* Ảnh -> ô ảnh bấm để phóng to; bằng chứng khác (trang web, tài liệu) -> giữ dạng link */}
+              <ImageThumbs urls={(detail.evidenceKeys ?? []).filter(isImageUrl)} alt={t('market.admin.cases.evidence')} />
+              {(detail.evidenceKeys ?? []).filter((key) => !isImageUrl(key)).map((url) => <a key={url} href={url} target="_blank" rel="noreferrer" className="account-link">{url}</a>)}
+            </dd></div>
             <div className="checkout-review__row"><dt>{t('market.admin.cases.reportedAt')}</dt><dd>{formatDateTime(detail.createdAt, language)}</dd></div>
             {detail.resolutionAction && <div className="checkout-review__row"><dt>{t('market.admin.cases.resolution')}</dt><dd>{detail.resolutionAction} — {detail.resolutionNote}</dd></div>}
           </dl>

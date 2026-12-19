@@ -5,7 +5,6 @@ import Input from '../../../components/common/Input';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
 import { getSettings, getShopShippingProviders, updateSettings } from '../../../services/seller/shopService';
-import { formatPrice } from '../../../utils/format';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 
@@ -13,7 +12,7 @@ const digits = (value) => String(value ?? '').replace(/\D/g, '');
 
 function SettingsForm({ shopId, onNotify }) {
   const { can } = useSeller();
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const [form, setForm] = useState(null);
   const [providers, setProviders] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -63,13 +62,7 @@ function SettingsForm({ shopId, onNotify }) {
               <Input label={t('seller.settings.handlingDays')} inputMode="numeric" value={form.handlingDays} hint={t('seller.settings.handlingHint')} onChange={(e) => setForm({ ...form, handlingDays: digits(e.target.value) })} />
               <Input label={t('seller.settings.returnDays')} inputMode="numeric" value={form.returnWindowDays} hint={t('seller.settings.returnHint')} onChange={(e) => setForm({ ...form, returnWindowDays: digits(e.target.value) })} />
             </div>
-            <Input
-              label={t('seller.settings.shippingFee')}
-              inputMode="numeric"
-              value={form.defaultShippingFeeMinor}
-              hint={t('seller.settings.shippingFeeHint', { value: formatPrice(Number(form.defaultShippingFeeMinor) || 0, language) })}
-              onChange={(e) => setForm({ ...form, defaultShippingFeeMinor: digits(e.target.value) })}
-            />
+            <p className="field__hint">{t('seller.settings.calculatedShippingNote')}</p>
             <label className="switch">
               <span className="switch__text">
                 <strong>{t('seller.settings.allowCod')}</strong>

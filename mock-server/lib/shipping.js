@@ -10,7 +10,7 @@ import { releaseStock, settleShopOrder, syncOrderStatus } from './logic.js';
 import { fail, now, pushNotification, uuid } from './util.js';
 
 export const SHIPPING_MODES = [
-  { mode: 'MOCK', available: true, sandbox: true, description: 'Hãng vận chuyển giả lập miễn phí; trạng thái do vận hành mô phỏng.' },
+  { mode: 'MOCK', available: true, sandbox: true, description: 'Phí giao hàng mô phỏng theo kiện; không phát sinh giao dịch vận chuyển thật.' },
   { mode: 'GHN_STAGING', available: false, sandbox: true, description: 'GHN môi trường Staging: dữ liệu giả lập, không phát sinh đơn thật.' },
   { mode: 'MANUAL', available: true, sandbox: true, description: 'Hãng ngoài hệ thống; chỉ vận hành nền tảng ghi nhận trạng thái.' },
 ];
@@ -35,10 +35,7 @@ export function canTransition(current, next) {
   }
 }
 
-export const mockFee = ({ weightGram, lengthCm, widthCm, heightCm }) => {
-  const billable = Math.max(Number(weightGram), Math.ceil((lengthCm * widthCm * heightCm) / 5));
-  return 16500 + 2500 * Math.max(0, Math.ceil(billable / 500) - 1);
-};
+export { mockFee } from './parcelPricing.js';
 
 const list = (db, key) => (db[key] ??= []);
 
@@ -49,7 +46,7 @@ export function shipmentState(so) {
     shipmentId: s.id, shopOrderId: so.id, status: s.status, providerMode: s.providerMode ?? 'MANUAL',
     requestState: s.requestState ?? 'CONFIRMED', trackingNumber: s.trackingNumber, lastProviderStatus: s.lastProviderStatus ?? null,
     lastProviderError: s.lastProviderError ?? null, bookingAttempt: s.bookingAttempt ?? 1, providerFeeMinor: s.providerFeeMinor ?? null,
-    sandbox: true,
+    sandbox: true, parcel: s.parcel ?? null,
   };
 }
 
@@ -80,6 +77,14 @@ export function collectCod(db, c, actorUserId, reference) {
   moveCod(c, 'COLLECTED', actorUserId, { amountMinor: c.expectedAmountMinor, reference });
   Object.assign(c, { collectedAmountMinor: c.expectedAmountMinor, collectionReference: reference, collectedAt: now(), collectedBy: actorUserId, paymentStatus: 'PAID' });
   syncPayment(db, db.shopOrders.find((x) => x.id === c.shopOrderId));
+}
+
+// Hãng mô phỏng không có tiền thật -> hệ thống ghi luôn "tiền đã về sàn" (giống backend V39).
+export const SIMULATED_MODES = ['MOCK', 'GHN_STAGING'];
+export function remitSimulatedCod(c, reference) {
+  const ref = `SIMULATED-REMITTANCE:${reference}`;
+  moveCod(c, 'RECONCILED', null, { amountMinor: c.collectedAmountMinor, reference: ref });
+  Object.assign(c, { reconciledAt: now(), reconciledBy: null, reconciliationReference: ref, reconciliationNote: 'Simulated carrier remittance' });
 }
 
 const touch = (db, so, status) => {
@@ -119,7 +124,11 @@ export function applyCarrierEvent(db, so, { source, externalKey, providerStatus,
     s.deliveredAt = at;
     if (so.status === 'READY_TO_SHIP') s.shippedAt = s.shippedAt ?? at;
     if (['READY_TO_SHIP', 'SHIPPED'].includes(so.status)) touch(db, so, 'DELIVERED');
-    if (cod && ['AWAITING_COLLECTION', 'COLLECTION_FAILED'].includes(cod.status)) collectCod(db, cod, null, `${s.providerMode ?? 'MANUAL'}:${s.trackingNumber ?? s.id}`);
+    if (cod && ['AWAITING_COLLECTION', 'COLLECTION_FAILED'].includes(cod.status)) {
+      const reference = `${s.providerMode ?? 'MANUAL'}:${s.trackingNumber ?? s.id}`;
+      collectCod(db, cod, null, reference);
+      if (SIMULATED_MODES.includes(s.providerMode)) remitSimulatedCod(cod, reference);
+    }
     pushNotification(db, so.buyerId, 'ORDER_DELIVERED', 'Đơn đã được giao', `Đơn ${so.shopOrderNumber} đã giao. Hãy bấm "Đã nhận được hàng" nếu mọi thứ ổn.`, { orderId: so.orderId, shopOrderId: so.id });
   } else if (next === 'RETURNED') {
     if (cod && cod.status === 'AWAITING_COLLECTION') {

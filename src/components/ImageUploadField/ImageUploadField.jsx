@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Icon from '../common/Icon';
+import ZoomableImage from '../common/ZoomableImage';
 import { useLanguage } from '../../hooks/useLanguage';
 import { uploadImage } from '../../services/uploadService';
 import { ACCEPTED_IMAGE_TYPES } from '../../utils/imageFile';
@@ -113,6 +114,9 @@ function ImageUploadField({ label, hint, value, onChange, max = 8, onBusyChange,
     onChange(next);
   };
 
+  // Bấm ảnh đã tải -> phóng to, xem lần lượt cả bộ
+  const gallery = value.map((key, index) => ({ src: urlOf(key), alt: `${label} ${index + 1}` }));
+
   const handleDrop = (event) => {
     event.preventDefault();
     setDragging(false);
@@ -126,9 +130,9 @@ function ImageUploadField({ label, hint, value, onChange, max = 8, onBusyChange,
       </span>
 
       <ul className="image-upload__grid" aria-labelledby={`${inputId}-label`}>
-        {value.map((key) => (
+        {value.map((key, index) => (
           <li key={key} className="image-upload__item">
-            <img src={urlOf(key)} alt="" />
+            <ZoomableImage src={urlOf(key)} alt={`${label} ${index + 1}`} gallery={gallery} index={index} />
             <button
               type="button"
               className="image-upload__remove"

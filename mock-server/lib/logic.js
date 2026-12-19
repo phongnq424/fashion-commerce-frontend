@@ -206,6 +206,26 @@ export function returnable(db, so) {
     && !(db.returns ?? []).some((r) => r.shopOrderId === so.id && !['CANCELLED', 'REJECTED'].includes(r.status));
 }
 
+// Cùng luật với backend (OrderRepository.BUYER_CANCELLABLE_SQL): chỉ hủy được khi chưa shop nào nhận đơn.
+export function buyerCancellable(db, order) {
+  return ['PENDING_PAYMENT', 'CONFIRMED'].includes(order.status)
+    && db.shopOrders.filter((so) => so.orderId === order.id)
+      .every((so) => ['PENDING_PAYMENT', 'PENDING_CONFIRMATION', 'CANCELLED'].includes(so.status));
+}
+
+// Match the backend receipt action: any open return (including REQUESTED) or dispute blocks it.
+export function buyerReceiptState(db, so) {
+  const active = (db.returns ?? [])
+    .filter(row => row.shopOrderId === so.id && ['REQUESTED', 'APPROVED', 'RETURNING', 'RECEIVED'].includes(row.status))
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || b.id.localeCompare(a.id))[0];
+  const disputed = (db.shippingDisputes ?? []).some(row => row.status === 'OPEN'
+    && (row.shopOrderId === so.id || (so.shipment && row.shipmentId === so.shipment.id)));
+  return {
+    receiptConfirmable: so.status === 'DELIVERED' && !so.buyerReceivedConfirmedAt && !active && !disputed,
+    activeReturn: active ? { id: active.id, status: active.status } : null,
+  };
+}
+
 export function orderResponse(db, order) {
   const shops = db.shopOrders.filter((so) => so.orderId === order.id);
   return {
@@ -234,12 +254,15 @@ export function orderResponse(db, order) {
       discountTotalMinor: so.discountTotalMinor,
       totalMinor: so.totalMinor,
       items: so.items.map(orderItemView),
-      shipment: so.shipment ? clone(so.shipment) : null,
+      shippingPlan: so.shippingPlan ? clone(so.shippingPlan) : null,
+    shipment: so.shipment ? clone(so.shipment) : null,
       returnDeadlineAt: so.buyerReceivedConfirmedAt ? null : claimDeadline(db, so),
       returnable: returnable(db, so),
+      ...buyerReceiptState(db, so),
     })),
     appliedVouchers: clone(order.appliedVouchers ?? []),
     payment: paymentView(db, order),
+    cancellable: buyerCancellable(db, order),
   };
 }
 
@@ -257,6 +280,7 @@ export function orderSummary(db, order) {
     itemCount: shops.reduce((s, so) => s + so.items.reduce((n, i) => n + i.quantity, 0), 0),
     paymentStatus: order.payment?.status ?? null,
     placedAt: order.placedAt,
+    cancellable: buyerCancellable(db, order),
   };
 }
 
@@ -299,6 +323,7 @@ export function shopOrderDetail(so) {
     cancelledAt: so.cancelledAt,
     completedAt: so.completedAt,
     items: so.items.map(orderItemView),
+    shippingPlan: so.shippingPlan ? clone(so.shippingPlan) : null,
     shipment: so.shipment ? clone(so.shipment) : null,
   };
 }
@@ -344,7 +369,8 @@ export function settleShopOrder(db, so, at = now()) {
   const shop = db.shops.find((s) => s.id === so.shopId);
   const rate = shop.finance.settings.platformFeeRateBp;
   const gross = so.totalMinor;
-  const feeBase = so.itemsSubtotalMinor - so.discountTotalMinor;
+  const feeBase = so.items?.reduce((sum, item) => sum + item.lineTotalMinor, 0) ?? Math.max(0, so.itemsSubtotalMinor - so.discountTotalMinor);
+  const carrierFee = so.shippingPlan ? so.shipment?.providerFeeMinor ?? 0 : 0;
   const fee = Math.round((Math.max(0, feeBase) * rate) / 10000);
   const cod = db.cod.find((c) => c.shopOrderId === so.id);
   db.settlements.unshift({
@@ -359,12 +385,14 @@ export function settleShopOrder(db, so, at = now()) {
     platformFeeMinor: fee,
     refundedMinor: 0,
     feeReversedMinor: 0,
-    netRevenueMinor: gross - fee,
+    carrierFeeMinor: carrierFee,
+    netRevenueMinor: gross - fee - carrierFee,
     status: 'SETTLED',
     settledAt: at,
   });
   financeEntry(db, shop, 'SALE_CREDIT', gross, `Doanh thu đơn ${so.shopOrderNumber}`, 'SHOP_ORDER', so.id);
   financeEntry(db, shop, 'PLATFORM_FEE', -fee, `Phí sàn ${rate / 100}% đơn ${so.shopOrderNumber}`, 'SHOP_ORDER', so.id);
+  if (carrierFee) financeEntry(db, shop, 'SHIPPING_FEE', -carrierFee, 'Carrier cost', 'SHOP_ORDER', so.id);
 }
 
 export function completeShopOrder(db, so) {

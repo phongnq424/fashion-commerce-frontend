@@ -22,8 +22,11 @@ export function cancelMyOrder(orderId, reason) {
   return apiClient.post(`/orders/${encodeURIComponent(orderId)}/cancel`, text ? { reason: text } : {});
 }
 
-// Backend chỉ cho hủy khi đơn đang PENDING_PAYMENT / CONFIRMED (shop chưa xử lý)
-export const CANCELLABLE_ORDER_STATUSES = ['PENDING_PAYMENT', 'CONFIRMED'];
+// Hủy đơn: KHÔNG tự suy từ trạng thái. Backend tính cờ `cancellable` (đơn PENDING_PAYMENT/CONFIRMED
+// và chưa shop nào nhận đơn) trong cả OrderResponse lẫn OrderSummaryResponse, cùng luật với API hủy.
+export const isOrderCancellable = (order) => order?.cancellable === true;
+// The backend checks delivery, buyer confirmation, active returns and shipping disputes.
+export const isReceiptConfirmable = (shopOrder) => shopOrder?.receiptConfirmable === true;
 // Đánh giá: chỉ dòng hàng của shop order đã giao
 export const REVIEWABLE_SHOP_ORDER_STATUSES = ['DELIVERED', 'COMPLETED'];
 // Trả hàng: KHÔNG tự suy từ trạng thái. Mỗi shop order có returnable + returnDeadlineAt do Backend tính

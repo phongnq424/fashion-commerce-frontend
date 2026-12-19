@@ -10,9 +10,10 @@ import { useLanguage } from '../../../hooks/useLanguage';
 import { formatAddressLine } from '../../../services/addressService';
 import {
   cancelMyOrder,
-  CANCELLABLE_ORDER_STATUSES,
   confirmReceived,
   getMyOrder,
+  isOrderCancellable,
+  isReceiptConfirmable,
   REVIEWABLE_SHOP_ORDER_STATUSES,
 } from '../../../services/myOrderService';
 import { createReview, getOrderReviews, updateReview } from '../../../services/myReviewService';
@@ -21,6 +22,9 @@ import { formatPrice } from '../../../utils/format';
 import { formatDateTime, formatOptions, ORDER_STEPS, orderStepIndex, statusTone } from '../../../utils/status';
 import AccountLayout from '../components/AccountLayout';
 import CancelOrderDialog from './components/CancelOrderDialog';
+import ConfirmReceivedDialog from './components/ConfirmReceivedDialog';
+import OrderReceiptActions from './components/OrderReceiptActions';
+import OrderShipmentSummary from './components/OrderShipmentSummary';
 import ReviewDialog from './components/ReviewDialog';
 
 const ERROR_KEYS = {
@@ -46,6 +50,7 @@ function OrderDetailScreen({ onNotify }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reviewing, setReviewing] = useState(null); // OrderItemResponse đang đánh giá
   const [reviews, setReviews] = useState({});
+  const [receivingShop, setReceivingShop] = useState(null);
   const [confirming, setConfirming] = useState(null); // shopOrderId đang gửi xác nhận
 
   // Đến từ nút "Đánh giá" ở danh sách đơn (?review=1): sau khi tải xong, mở luôn popup
@@ -80,6 +85,32 @@ function OrderDetailScreen({ onNotify }) {
     if (user) load();
   }, [user, load]);
 
+  // Returning from a return-request tab must update the available actions on this order.
+  useEffect(() => {
+    if (!user || status !== 'success') return undefined;
+    let active = true;
+    const refresh = async () => {
+      if (document.visibilityState === 'hidden') return;
+      try {
+        const updated = await getMyOrder(orderId);
+        if (!active) return;
+        setOrder(updated);
+        setReceivingShop(current => current
+          ? updated.shops.find(shop => shop.id === current.id && isReceiptConfirmable(shop)) ?? null
+          : null);
+      } catch {
+        // Keep the current screen usable; confirmation also refreshes before submitting.
+      }
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [user, orderId, status]);
+
   const fail = (error) => {
     console.error(error);
     onNotify?.('error', t(ERROR_KEYS[error?.code] ?? 'account.actionError'));
@@ -96,12 +127,27 @@ function OrderDetailScreen({ onNotify }) {
     }
   };
 
-  const handleConfirmReceived = async (shopOrderId) => {
+  const handleConfirmReceived = async () => {
+    if (!receivingShop || confirming) return;
+    const shopOrderId = receivingShop.id;
     setConfirming(shopOrderId);
     try {
+      const latest = await getMyOrder(orderId);
+      const shop = latest.shops.find(value => value.id === shopOrderId);
+      setOrder(latest);
+      if (!isReceiptConfirmable(shop)) {
+        setReceivingShop(null);
+        onNotify?.('warning', t(shop?.activeReturn ? 'orderDetail.errors.returnInProgress' : 'orderDetail.receiptCurrentlyUnavailable'));
+        return;
+      }
       setOrder(await confirmReceived(orderId, shopOrderId));
+      setReceivingShop(null);
       onNotify?.('success', t('orderDetail.receivedConfirmed'));
     } catch (error) {
+      if (error?.code === 'RETURN_IN_PROGRESS' || error?.code === 'SHOP_ORDER_NOT_DELIVERED') {
+        setReceivingShop(null);
+        try { setOrder(await getMyOrder(orderId)); } catch { /* Retain the last available order. */ }
+      }
       fail(error);
     } finally {
       setConfirming(null);
@@ -156,7 +202,8 @@ function OrderDetailScreen({ onNotify }) {
 
   const step = orderStepIndex(order.status);
   const cancelled = step < 0;
-  const canCancel = CANCELLABLE_ORDER_STATUSES.includes(order.status);
+  // Keep the detail action consistent with the backend cancellation flag used by OrderCard.
+  const canCancel = isOrderCancellable(order);
   const recipient = order.recipient ?? {};
   const delivery = getDeliveryEstimate(order);
   const hasExactDate = order.shops?.some((shop) => shop.shipment?.estimatedDeliveryAt);
@@ -241,13 +288,7 @@ function OrderDetailScreen({ onNotify }) {
                   <StatusBadge tone={statusTone(shop.status)}>{t(`shopOrderStatus.${shop.status}`)}</StatusBadge>
                 </header>
 
-                {shop.shipment && (
-                  <p className="account-muted">
-                    <Icon name="truck" size={16} /> {shop.shipment.carrierCode}
-                    {shop.shipment.trackingNumber && ` · ${shop.shipment.trackingNumber}`}
-                    {shop.shipment.estimatedDeliveryAt && ` · ${t('delivery.label')}: ${formatDateTime(shop.shipment.estimatedDeliveryAt, language)}`}
-                  </p>
-                )}
+                <OrderShipmentSummary shipment={shop.shipment} />
 
                 <ul className="order-items">
                   {(shop.items ?? []).map((item) => {
@@ -305,12 +346,7 @@ function OrderDetailScreen({ onNotify }) {
                   <span>
                     {t('orderDetail.shopTotal')}: <strong>{formatPrice(shop.totalMinor, language)}</strong>
                   </span>
-                  {shop.status === 'DELIVERED' && (
-                    <Button size="sm" disabled={confirming === shop.id} onClick={() => handleConfirmReceived(shop.id)} title={t('orderDetail.confirmReceivedHint')}>
-                      <Icon name="check" size={16} />
-                      {t('orderDetail.confirmReceived')}
-                    </Button>
-                  )}
+                  <OrderReceiptActions shop={shop} busy={confirming !== null} onReceive={setReceivingShop} />
                   {canReturn && shop.returnDeadlineAt && (
                     <span className="account-muted">
                       <Icon name="clock" size={16} /> {t('returnDeadline.until', { date: formatDateTime(shop.returnDeadlineAt, language) })}
@@ -422,6 +458,12 @@ function OrderDetailScreen({ onNotify }) {
         </aside>
       </div>
 
+      <ConfirmReceivedDialog
+        shop={receivingShop}
+        busy={confirming !== null}
+        onClose={() => setReceivingShop(null)}
+        onConfirm={handleConfirmReceived}
+      />
       <CancelOrderDialog
         open={cancelOpen}
         orderNumber={order.orderNumber}

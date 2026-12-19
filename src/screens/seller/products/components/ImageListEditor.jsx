@@ -1,25 +1,41 @@
 import { useId, useState } from 'react';
 import Icon from '../../../../components/common/Icon';
+import ZoomableImage from '../../../../components/common/ZoomableImage';
 import { useLanguage } from '../../../../hooks/useLanguage';
 
 const MAX_IMAGES = 30;
 const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPT = 'image/jpeg,image/png';
 
+const ALL = '*'; // bộ lọc "Tất cả ảnh"; '' = ảnh chung; còn lại = mã màu
+const colorOf = (img) => img.colorCode ?? '';
+
 /**
  * Quản lý ảnh sản phẩm: lưới ảnh (ảnh chính có nhãn), nút ★ đặt ảnh chính, ← → đổi thứ tự, ✕ xoá.
+ * LỌC THEO MÀU: chọn 1 màu -> lưới chỉ hiện ảnh của màu đó, ảnh tải lên lúc này tự gán màu đó;
+ * "Tất cả ảnh" -> hiện hết, ảnh tải lên là ảnh chung.
  * Thêm ảnh: bấm hoặc KÉO THẢ vào vùng tải ảnh (chưa có ảnh) / ô "+ Thêm ảnh" cuối lưới. JPG/PNG ≤ 5 MB, tối đa 30 ảnh.
  * Mỗi lần thêm 1 ảnh: khi sửa sản phẩm, mỗi ảnh là 1 lần gọi API có kiểm tra phiên bản (expectedVersion).
- * - images: [{ id, url, primary }]
- * - onAdd(file), onRemove(id), onPrimary(id), onMove(id, -1 | 1)   - busy: đang lưu
+ * - images: [{ id, url, primary, colorCode }]
+ * - onAdd(file, colorCode), onRemove(id), onPrimary(id), onColorChange(id, colorCode)
+ * - onMove(id, targetId): đổi chỗ 2 ảnh (ảnh liền kề trong danh sách ĐANG HIỆN)   - busy: đang lưu
  */
 function ImageListEditor({ images, colors = [], onAdd, onRemove, onPrimary, onMove, onColorChange, busy, error }) {
   const { t } = useLanguage();
   const inputId = useId();
   const [draftError, setDraftError] = useState('');
   const [dragging, setDragging] = useState(false);
-  const [uploadColor, setUploadColor] = useState('');
+  const [filter, setFilter] = useState(ALL);
   const canAdd = images.length < MAX_IMAGES;
+
+  // Màu đang lọc bị xoá khỏi sản phẩm -> quay về "Tất cả ảnh"
+  const activeFilter = filter === ALL || filter === '' || colors.some((c) => c.code === filter) ? filter : ALL;
+  const visible = activeFilter === ALL ? images : images.filter((img) => colorOf(img) === activeFilter);
+  const uploadColor = activeFilter === ALL ? '' : activeFilter;
+  const countOf = (code) => images.filter((img) => colorOf(img) === code).length;
+  const labelOf = (code) => (code ? colors.find((c) => c.code === code)?.label ?? code : t('seller.productForm.generalImage'));
+  // Bấm ảnh -> phóng to, xem lần lượt các ảnh đang hiện
+  const gallery = visible.map((img, index) => ({ src: img.url, alt: `${t('imageViewer.productPhoto')} ${index + 1}` }));
 
   const add = (file) => {
     if (!file || busy || !canAdd) return;
@@ -28,7 +44,7 @@ function ImageListEditor({ images, colors = [], onAdd, onRemove, onPrimary, onMo
       return;
     }
     setDraftError('');
-    onAdd(file, colors.some(c => c.code === uploadColor) ? uploadColor : '');
+    onAdd(file, uploadColor);
   };
 
   // Kéo thả: vùng tải ảnh và ô "+ Thêm ảnh" dùng chung
@@ -49,13 +65,21 @@ function ImageListEditor({ images, colors = [], onAdd, onRemove, onPrimary, onMo
   return (
     <div className="image-editor">
       <p className="field__hint">{t('seller.productForm.colorImagesHint')}</p>
-      {colors.length > 0 && <label className="image-editor__upload-color">
-        <span className="field__label">{t('seller.productForm.uploadColor')}</span>
-        <select value={colors.some(c => c.code === uploadColor) ? uploadColor : ''} disabled={busy} onChange={e => setUploadColor(e.target.value)}>
-          <option value="">{t('seller.productForm.generalImage')}</option>
-          {colors.map(color => <option key={color.code} value={color.code}>{color.label}</option>)}
-        </select>
-      </label>}
+      {colors.length > 0 && (
+        <div className="image-editor__filter">
+          <label className="image-editor__upload-color">
+            <span className="field__label">{t('seller.productForm.imageFilter')}</span>
+            <select value={activeFilter} onChange={(e) => setFilter(e.target.value)}>
+              <option value={ALL}>{t('seller.productForm.filterOption', { label: t('seller.productForm.allImages'), count: images.length })}</option>
+              <option value="">{t('seller.productForm.filterOption', { label: t('seller.productForm.generalImage'), count: countOf('') })}</option>
+              {colors.map((color) => (
+                <option key={color.code} value={color.code}>{t('seller.productForm.filterOption', { label: color.label, count: countOf(color.code) })}</option>
+              ))}
+            </select>
+          </label>
+          <p className="field__hint">{t('seller.productForm.uploadTarget', { target: labelOf(uploadColor) })}</p>
+        </div>
+      )}
       {/* Input thật bị ẩn; các <label htmlFor> bên dưới mở hộp chọn tệp */}
       <input
         id={inputId}
@@ -77,10 +101,12 @@ function ImageListEditor({ images, colors = [], onAdd, onRemove, onPrimary, onMo
           <span className="image-drop__button">{t('seller.productForm.chooseImage')}</span>
         </label>
       ) : (
+        <>
+        {visible.length === 0 && <p className="field__hint image-editor__empty">{t('seller.productForm.noImagesForFilter')}</p>}
         <ul className="image-editor__grid">
-          {images.map((img, index) => (
+          {visible.map((img, index) => (
             <li key={img.id} className={`image-editor__item ${img.primary ? 'image-editor__item--primary' : ''}`}>
-              <img src={img.url} alt="" />
+              <ZoomableImage src={img.url} alt={gallery[index].alt} gallery={gallery} index={index} />
               {img.primary && <span className="image-editor__badge">{t('seller.productForm.primaryImage')}</span>}
               <div className="image-editor__tools">
                 {!img.primary && (
@@ -88,10 +114,10 @@ function ImageListEditor({ images, colors = [], onAdd, onRemove, onPrimary, onMo
                     <Icon name="star" size={14} />
                   </button>
                 )}
-                <button type="button" disabled={busy || index === 0} onClick={() => onMove(img.id, -1)} aria-label={t('seller.productForm.moveLeft')}>
+                <button type="button" disabled={busy || index === 0} onClick={() => onMove(img.id, visible[index - 1].id)} aria-label={t('seller.productForm.moveLeft')}>
                   <Icon name="chevronLeft" size={14} />
                 </button>
-                <button type="button" disabled={busy || index === images.length - 1} onClick={() => onMove(img.id, 1)} aria-label={t('seller.productForm.moveRight')}>
+                <button type="button" disabled={busy || index === visible.length - 1} onClick={() => onMove(img.id, visible[index + 1].id)} aria-label={t('seller.productForm.moveRight')}>
                   <Icon name="chevronRight" size={14} />
                 </button>
                 <button type="button" disabled={busy} onClick={() => onRemove(img.id)} aria-label={t('common.delete')}>
@@ -117,6 +143,7 @@ function ImageListEditor({ images, colors = [], onAdd, onRemove, onPrimary, onMo
             </li>
           )}
         </ul>
+        </>
       )}
 
       <div className="image-editor__footer">

@@ -13,6 +13,20 @@ const vi = {
     viewAll: 'Xem tất cả',
     seeMoreProducts: 'Xem thêm sản phẩm', // link ở tiêu đề các mục trang chủ -> trang Danh mục sản phẩm
   },
+  // Trình xem ảnh phóng to (components/common/ImageLightbox, ZoomableImage)
+  imageViewer: {
+    zoom: 'Phóng to ảnh',
+    title: 'Xem ảnh',
+    prev: 'Ảnh trước',
+    next: 'Ảnh sau',
+    counter: '{index}/{total}',
+    openOriginal: 'Mở ảnh gốc',
+    loadError: 'Không tải được ảnh.',
+    unavailable: 'Ảnh không khả dụng',
+    reviewPhoto: 'Ảnh đánh giá',
+    productPhoto: 'Ảnh sản phẩm',
+    uploadedPhoto: 'Ảnh đã tải lên',
+  },
   brand: {
     homeLabel: 'Giới thiệu.',
     tagline: 'Mang đến những xu hướng thời trang trẻ trung và hiện đại, thể hiện cá tính, phong cách riêng qua từng bộ trang phục.',

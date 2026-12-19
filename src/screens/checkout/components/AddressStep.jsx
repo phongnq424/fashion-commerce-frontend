@@ -70,6 +70,7 @@ function AddressStep({ selectedId, onSelect, onSubmit, busy, error }) {
                   className="payment-method__radio"
                   name="address"
                   checked={selectedId === address.id}
+                  disabled={busy}
                   onChange={() => onSelect(address.id)}
                 />
                 <span className="payment-method__title">
@@ -84,7 +85,7 @@ function AddressStep({ selectedId, onSelect, onSubmit, busy, error }) {
       )}
 
       {addresses?.length > 0 && (
-        <Button variant="outline" size="sm" className="address-step__add" onClick={() => setAdding(true)}>
+        <Button variant="outline" size="sm" className="address-step__add" disabled={busy} onClick={() => setAdding(true)}>
           <Icon name="plus" size={16} />
           {t('market.checkout.addAddress')}
         </Button>

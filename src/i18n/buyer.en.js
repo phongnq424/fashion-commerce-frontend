@@ -2,7 +2,7 @@
 const buyerEn = {
   vietqr: {
     refunded: 'Cancelled order — refund recorded', refundedText: 'Finance recorded refunds for the cancelled shop orders. Contact support if the transfer has not arrived.',
-    sellerRefund: 'This order was prepaid by VietQR. After the shop receives the return, platform finance handles the bank refund. Do not record a COD refund.',
+    sellerRefund: 'The buyer prepaid by VietQR, so the platform holds the money: platform finance transfers the refund to the buyer. Nothing to do here; the request moves to "Refunded" once finance is done.',
     title: 'Scan VietQR to pay', paid: 'Payment received', expired: 'Payment window ended', order: 'Order {order}', remaining: 'Time remaining',
     bank: 'Bank', account: 'Account number', holder: 'Account holder', content: 'Transfer description', imageAlt: 'VietQR for this order',
     copy: 'Copy', copied: 'Copied', download: 'Open QR image to save', instructions: 'Scan with your banking app, or download the image to scan on this phone. Keep the exact amount and description.',
@@ -187,7 +187,18 @@ const buyerEn = {
     cancelled: 'Order cancelled.',
     confirmReceived: 'Order received',
     confirmReceivedHint: 'Confirm the items reached you as described. The order then completes and the shop gets paid.',
+    confirmReceivedTitle: 'Have you received your order?',
+    confirmReceivedIntro: 'Please check all your items before confirming receipt.',
+    confirmReceivedOrder: 'Order',
+    confirmReceivedWarningTitle: 'You can no longer cancel or return items',
+    confirmReceivedWarning: 'Confirming will complete this order immediately. Make sure everything has arrived and you are happy with your items.',
+    confirmReceivedBack: 'Check again',
+    confirmReceivedSubmit: 'Confirm receipt',
     receivedConfirmed: 'Thanks for confirming receipt.',
+    returnInProgressTitle: 'Return in progress',
+    receiptPausedForReturn: 'Receipt confirmation is paused while this request is being processed.',
+    viewReturnRequest: 'View return request',
+    receiptCurrentlyUnavailable: 'Receipt confirmation is currently unavailable. Please check the order status.',
     errors: {
       notCancellable: 'The shop has already processed this order, so it can no longer be cancelled.',
       notDelivered: 'You can confirm only after the carrier reports delivery.',

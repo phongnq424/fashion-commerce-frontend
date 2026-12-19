@@ -19,7 +19,6 @@ import RoleListScreen from './screens/roles/RoleListScreen';
 import ShipmentListScreen from './screens/shipping/ShipmentListScreen';
 import ShipmentDetailScreen from './screens/shipping/ShipmentDetailScreen';
 import ShippingDisputeScreen from './screens/shipping/ShippingDisputeScreen';
-import CodOperationsScreen from './screens/cod/CodOperationsScreen';
 import SettlementScreen from './screens/settlements/SettlementScreen';
 import VietQrCasesScreen from './screens/payments/VietQrCasesScreen';
 
@@ -36,7 +35,10 @@ import VietQrCasesScreen from './screens/payments/VietQrCasesScreen';
  *   /bank-accounts         xác minh tài khoản ngân hàng nhận tiền — /admin/finance/bank-accounts
  *   /shipping(/:id)        vận đơn: mô phỏng (MOCK/MANUAL), đồng bộ GHN Staging — /admin/shipping/shipments
  *   /shipping-disputes     báo cáo sai lệch vận chuyển của shop — /admin/shipping/disputes
- *   /cod                   thu hộ COD: vận hành ghi nhận thu, tài chính đối soát — /admin/cod-collections
+ *   (không có trang COD)   vận chuyển chỉ là mô phỏng: hãng mô phỏng giao xong thì hệ thống tự ghi
+ *                          "đã thu" + "đã đối soát" (backend V39), admin không có việc gì với COD.
+ *                          Màn screens/cod/CodOperationsScreen.jsx (ghi nhận thu / đối soát tay cho hãng
+ *                          thật MANUAL, API /admin/cod-collections vẫn còn) — gắn lại route khi nối hãng thật.
  *   /settlements           giải ngân hệ thống (1 lần / đơn) — /admin/settlements
  *   /users, /roles         tài khoản, vai trò & quyền — /admin/users, /admin/roles, /admin/permissions
  */
@@ -63,7 +65,6 @@ function AdminApp() {
           <Route path="shipping" element={<ShipmentListScreen />} />
           <Route path="shipping/:shipmentId" element={<ShipmentDetailScreen onNotify={notify} />} />
           <Route path="shipping-disputes" element={<ShippingDisputeScreen onNotify={notify} />} />
-          <Route path="cod" element={<CodOperationsScreen onNotify={notify} />} />
           <Route path="settlements" element={<SettlementScreen onNotify={notify} />} />
           <Route path="vietqr-cases" element={<VietQrCasesScreen onNotify={notify} />} />
           <Route path="users" element={<UserListScreen onNotify={notify} />} />

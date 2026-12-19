@@ -10,7 +10,7 @@ const optionText = (options) => Object.values(options ?? {}).filter(Boolean).joi
 // Ô nhập mã + mã gợi ý của 1 shop (GET /vouchers/available).
 // BE chỉ cho 1 mã / shop (VOUCHER_SHOP_LIMIT) -> mã đã áp dụng hiện ngay trong ô (khoá lại),
 // nút đổi thành "Gỡ mã"; bấm mã gợi ý khác thì thay mã cũ thay vì cộng thêm.
-function ShopVouchers({ shop, codes, onAdd, onRemove, readOnly }) {
+function ShopVouchers({ shop, codes, onAdd, onRemove, readOnly, disabled }) {
   const { t } = useLanguage();
   const [value, setValue] = useState('');
   const [available, setAvailable] = useState([]);
@@ -51,6 +51,7 @@ function ShopVouchers({ shop, codes, onAdd, onRemove, readOnly }) {
             value={appliedCode ?? value}
             onChange={(event) => setValue(event.target.value)}
             readOnly={Boolean(appliedCode)}
+            disabled={disabled}
             placeholder={t('market.checkout.voucherPlaceholder')}
             aria-label={t('market.checkout.voucherPlaceholder')}
             pattern="[A-Za-z0-9_\-]+"
@@ -67,6 +68,7 @@ function ShopVouchers({ shop, codes, onAdd, onRemove, readOnly }) {
         </label>
         <button
           type="submit"
+          disabled={disabled}
           className={`btn btn--sm voucher__submit ${appliedCode ? 'btn--ghost voucher__submit--remove' : 'btn--outline'}`}
           aria-label={appliedCode ? t('market.checkout.removeVoucher', { code: appliedCode }) : undefined}
         >
@@ -81,6 +83,7 @@ function ShopVouchers({ shop, codes, onAdd, onRemove, readOnly }) {
               <button
                 key={voucher.id}
                 type="button"
+                disabled={disabled}
                 className="voucher-chip"
                 aria-pressed={active}
                 onClick={() => (active ? onRemove(voucher.code) : onAdd(voucher.code, codes))}
@@ -103,7 +106,7 @@ function ShopVouchers({ shop, codes, onAdd, onRemove, readOnly }) {
  * - lines: dòng giỏ đang mua (dùng khi chưa có preview)
  * - voucherCodes / onVoucherCodesChange: mã đang áp dụng (gửi kèm khi xem trước đơn)
  */
-function CheckoutSummary({ preview, lines, voucherCodes, onVoucherCodesChange, readOnly = false }) {
+function CheckoutSummary({ preview, lines, voucherCodes, onVoucherCodesChange, readOnly = false, busy = false }) {
   const { t, language } = useLanguage();
   const price = (value) => formatPrice(value, language);
 
@@ -171,12 +174,14 @@ function CheckoutSummary({ preview, lines, voucherCodes, onVoucherCodesChange, r
                 </li>
               ))}
             </ul>
+            {shop.shippingPlan && <p className="field__hint"><Icon name="truck" size={14} /> {t('market.checkout.simulatedShipping')}</p>}
             <ShopVouchers
               shop={shop}
               codes={shopCodes}
               onAdd={addCode}
               onRemove={removeCode}
               readOnly={readOnly}
+              disabled={busy}
             />
             <dl className="order-totals">
               <div className="order-totals__row">

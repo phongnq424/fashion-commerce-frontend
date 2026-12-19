@@ -241,6 +241,7 @@ function FinancePanel({ shopId, onNotify }) {
                   <th>{t('market.finance.columns.time')}</th>
                   <th className="num">{t('market.reports.gross')}</th>
                   <th className="num">{t('market.reports.fee')}</th>
+                  <th className="num">{t('market.financeEntry.SHIPPING_FEE')}</th>
                   <th className="num">{t('market.reports.refunded')}</th>
                   <th className="num">{t('market.reports.net')}</th>
                   <th>{t('seller.orders.columns.status')}</th>
@@ -252,12 +253,13 @@ function FinancePanel({ shopId, onNotify }) {
                     <td>{formatDateTime(s.settledAt, language)}</td>
                     <td className="num">{price(s.grossSalesMinor)}</td>
                     <td className="num">−{price(s.platformFeeMinor - s.feeReversedMinor)}</td>
+                    <td className="num">−{price(s.carrierFeeMinor ?? 0)}</td>
                     <td className="num">−{price(s.refundedMinor)}</td>
                     <td className="num"><strong>{price(s.netRevenueMinor)}</strong></td>
                     <td>{s.status}</td>
                   </tr>
                 ))}
-                {rows.settlements.length === 0 && <tr><td colSpan={6} className="seller-table__empty">{t('market.finance.empty')}</td></tr>}
+                {rows.settlements.length === 0 && <tr><td colSpan={7} className="seller-table__empty">{t('market.finance.empty')}</td></tr>}
               </tbody>
             </table>
           )}

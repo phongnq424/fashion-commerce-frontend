@@ -3,6 +3,7 @@ import Button from '@shared/components/common/Button';
 import Dialog from '@shared/components/common/Dialog';
 import Icon from '@shared/components/common/Icon';
 import StatusBadge from '@shared/components/common/StatusBadge';
+import ZoomableImage from '@shared/components/common/ZoomableImage';
 import { useLanguage } from '@shared/hooks/useLanguage';
 import { formatDate, formatPrice } from '@shared/utils/format';
 import { formatDateTime, statusTone } from '@shared/utils/status';
@@ -31,6 +32,7 @@ function RevenueOverview({ revenue }) {
   const rows = [
     { key: 'gross', recent: money(rf.grossSalesMinor), lifetime: money(lf.grossSalesMinor) },
     { key: 'fee', recent: fee(rf), lifetime: fee(lf) },
+    { key: 'shipping', recent: money(rf.carrierFeeMinor), lifetime: money(lf.carrierFeeMinor) },
     { key: 'refunded', recent: money(rf.refundedMinor), lifetime: money(lf.refundedMinor) },
     { key: 'net', recent: money(rf.netRevenueMinor), lifetime: money(lf.netRevenueMinor), strong: true },
     { key: 'placed', recent: ro.placed, lifetime: lo.placed },
@@ -154,11 +156,11 @@ function ShopDetailDialog({ shopId, actions = [], onClose, onAction, onFee }) {
           {/* 1. Ảnh bìa + logo + tên / đường dẫn + trạng thái */}
           <header className="shop-detail__hero">
             <div className="shop-detail__banner">
-              {shop.bannerUrl && <img src={shop.bannerUrl} alt="" />}
+              {shop.bannerUrl && <ZoomableImage src={shop.bannerUrl} alt={`${shop.name ?? ''} — banner`} />}
             </div>
             <div className="shop-detail__identity">
               <span className="shop-detail__logo">
-                {shop.logoUrl ? <img src={shop.logoUrl} alt="" /> : <Icon name="store" size={26} />}
+                {shop.logoUrl ? <ZoomableImage src={shop.logoUrl} alt={`${shop.name ?? ''} — logo`} /> : <Icon name="store" size={26} />}
               </span>
               <div className="shop-detail__titles">
                 <span className="shop-detail__name">{shop.name}</span>

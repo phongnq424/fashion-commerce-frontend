@@ -4,7 +4,6 @@ import Icon from '../../../components/common/Icon';
 import StatusBadge from '../../../components/common/StatusBadge';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
-import { getAllCodCollections } from '../../../services/seller/codService';
 import { getSalesReport, getTopProducts } from '../../../services/seller/financeService';
 import { getAllShopOrders } from '../../../services/seller/sellerOrderService';
 import { getAllShopProducts, getShopProduct } from '../../../services/seller/sellerProductService';
@@ -23,7 +22,7 @@ import { addDays, daysBetween, buildStats, KpiCard, PeriodFilter, StatusBars, To
 //   [Đơn theo trạng thái                | Sản phẩm bán chạy]
 //   [Đơn hàng mới (2/3)                 | Tổng hợp tồn kho (1/3)]
 // Số liệu theo SHOP ĐANG CHỌN (đổi shop ở góc trên). Nguồn:
-//   GET /shops/{id}/orders, /products, /returns, /cod-payments, /reports/top-products
+//   GET /shops/{id}/orders, /products, /returns, /reports/top-products
 // API nào vai trò hiện tại không có quyền (vd nhân viên đơn hàng không xem sản phẩm / báo cáo) -> ẩn khối đó.
 // =====================================================================
 
@@ -133,11 +132,10 @@ export default function ShopDashboard() {
     let active = true;
     setData(null);
     (async () => {
-      const [orders, products, returns, cod] = await Promise.all([
+      const [orders, products, returns] = await Promise.all([
         optional(getAllShopOrders(shopId)),
         optional(getAllShopProducts(shopId)),
         optional(getAllShopReturns(shopId)),
-        optional(getAllCodCollections(shopId)),
       ]);
       let stock = null;
       if (products) {
@@ -157,10 +155,10 @@ export default function ShopDashboard() {
           levels,
         };
       }
-      if (active) setData({ orders: orders?.items ?? [], hasOrderAccess: Boolean(orders), products: products?.items ?? null, returns: returns?.items ?? [], cod: cod?.items ?? [], stock });
+      if (active) setData({ orders: orders?.items ?? [], hasOrderAccess: Boolean(orders), products: products?.items ?? null, returns: returns?.items ?? [], stock });
     })().catch((error) => {
       console.error(error);
-      if (active) setData({ orders: [], products: null, returns: [], cod: [], stock: null, failed: true });
+      if (active) setData({ orders: [], products: null, returns: [], stock: null, failed: true });
     });
     return () => {
       active = false;
@@ -225,7 +223,6 @@ export default function ShopDashboard() {
     { id: 'toShip', icon: 'package', value: count(['PROCESSING', 'READY_TO_SHIP']), to: '/seller/orders?status=PROCESSING' },
     { id: 'shipping', icon: 'truck', value: count(['SHIPPED']), to: '/seller/orders?status=SHIPPED' },
     { id: 'returns', icon: 'refresh', value: data.returns.filter((r) => r.status === 'REQUESTED').length, to: '/seller/returns' },
-    { id: 'codToReconcile', icon: 'card', value: data.cod.filter((c) => c.status === 'COLLECTED').length, to: '/seller/cod?status=COLLECTED' },
     ...(data.stock ? [{ id: 'outOfStock', icon: 'alert', value: data.stock.levels.out, to: '/seller/inventory?filter=out' }] : []),
   ];
   const images = new Map((data.products ?? []).map((p) => [p.id, p.primaryImageUrl]));

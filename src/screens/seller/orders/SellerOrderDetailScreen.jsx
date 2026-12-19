@@ -13,6 +13,7 @@ import { useSeller } from '../../../hooks/useSeller';
 import { formatAddressLine } from '../../../services/addressService';
 import {
   CANCELLABLE,
+  SHIPPING_MODES,
   cancelShopOrder,
   confirmShopOrder,
   getShippingModes,
@@ -27,6 +28,8 @@ import {
 import { getShopShippingProviders } from '../../../services/seller/shopService';
 import { formatPrice } from '../../../utils/format';
 import { formatDateTime, formatOptions, statusTone } from '../../../utils/status';
+import { parcelFromOrder } from '../../../utils/shipping';
+import ShippingFeeBreakdown from './ShippingFeeBreakdown';
 import RequireShop from '../components/RequireShop';
 import SellerPage from '../components/SellerPage';
 
@@ -46,6 +49,8 @@ const ERROR_KEYS = {
   GHN_COD_LIMIT_EXCEEDED: 'seller.orders.errors.codLimit',
   TRACKING_NUMBER_REQUIRED: 'seller.orders.errors.tracking',
   GHN_STAGING_UNAVAILABLE: 'seller.orders.errors.unavailable',
+  SHIPMENT_PLAN_MISMATCH: 'seller.orders.errors.planMismatch',
+  SHIPMENT_PARCEL_LOCKED: 'seller.orders.errors.parcelLocked',
 };
 
 /** Thông báo lỗi dễ hiểu cho các mã lỗi vận chuyển (503 = hãng không phản hồi, thử lại an toàn). */
@@ -65,11 +70,13 @@ function ShippingRequestForm({ order, state, modes, providers, busy, onRun, onEr
   const pending = state && ['PENDING', 'UNCERTAIN'].includes(state.requestState);
   const firstAvailable = modes.find((m) => m.available)?.mode ?? '';
   const [form, setForm] = useState(() => ({
-    ...blankParcel,
-    mode: pending ? state.providerMode : firstAvailable,
-    carrierCode: pending ? order.shipment?.carrierCode ?? '' : providers[0]?.code ?? '',
+    ...parcelFromOrder(order, state, blankParcel),
+    mode: pending ? state.providerMode : order.shippingPlan?.mode ?? firstAvailable,
+    carrierCode: pending ? order.shipment?.carrierCode ?? '' : order.shippingPlan?.carrierCode ?? providers[0]?.code ?? '',
   }));
-  const [quote, setQuote] = useState(null);
+  const [quote, setQuote] = useState(() => state?.parcel && state.providerFeeMinor != null
+    ? { feeMinor: state.providerFeeMinor, sandbox: state.sandbox }
+    : !state?.parcel && order.shippingPlan ? { feeMinor: order.shippingPlan.feeMinor, sandbox: true } : null);
   const [quoting, setQuoting] = useState(false);
 
   useEffect(() => {
@@ -91,7 +98,7 @@ function ShippingRequestForm({ order, state, modes, providers, busy, onRun, onEr
 
   const ghn = form.mode === 'GHN_STAGING';
   const manual = form.mode === 'MANUAL';
-  const parcelOk = ['weightGram', 'lengthCm', 'widthCm', 'heightCm'].every((k) => Number(form[k]) > 0);
+  const parcelOk = ['weightGram', 'lengthCm', 'widthCm', 'heightCm'].every((k) => Number.isInteger(Number(form[k])) && Number(form[k]) > 0 && Number(form[k]) <= (k === 'weightGram' ? 50000 : 200));
   const ghnOk = !ghn || form.ghnToWardIdV2 || (form.ghnToDistrictId && form.ghnToWardCode.trim());
   const valid = form.mode && form.carrierCode && parcelOk && ghnOk && (!manual || form.trackingNumber.trim());
   const modeOptions = modes.map((m) => ({
@@ -136,13 +143,14 @@ function ShippingRequestForm({ order, state, modes, providers, busy, onRun, onEr
       ) : (
         <>
           <div className="seller-form__row seller-form__row--3">
-            <Select label={t('seller.orders.panel.mode')} options={modeOptions} value={form.mode} disabled={pending} onChange={(value) => set({ mode: value })} hint={selectedMode?.description} />
-            <Select label={t('seller.orders.panel.carrier')} options={providers.map((p) => ({ id: p.code, name: p.name }))} value={form.carrierCode} disabled={pending} onChange={(value) => set({ carrierCode: value })} />
+            <Select label={t('seller.orders.panel.mode')} options={modeOptions} value={form.mode} disabled={pending || busy || quoting || !!order.shippingPlan} onChange={(value) => set({ mode: value })} hint={selectedMode?.description} />
+            <Select label={t('seller.orders.panel.carrier')} options={providers.map((p) => ({ id: p.code, name: p.name }))} value={form.carrierCode} disabled={pending || busy || quoting || !!order.shippingPlan} onChange={(value) => set({ carrierCode: value })} />
             {manual && <Input label={t('seller.orders.panel.trackingManual')} value={form.trackingNumber} maxLength={120} onChange={(e) => set({ trackingNumber: e.target.value })} />}
           </div>
+          {order.shippingPlan && <p className="field__hint">{t('seller.orders.panel.planPrefill')}</p>}
           <div className="seller-form__row seller-form__row--4">
             {['weightGram', 'lengthCm', 'widthCm', 'heightCm'].map((key) => (
-              <Input key={key} label={t(`seller.orders.panel.${key.replace(/Gram|Cm/, '')}`)} inputMode="numeric" value={form[key]} onChange={(e) => set({ [key]: digits(e.target.value) })} />
+              <Input key={key} label={t(`seller.orders.panel.${key.replace(/Gram|Cm/, '')}`)} inputMode="numeric" value={form[key]} disabled={busy || quoting || (pending && !!state.parcel)} onChange={(e) => set({ [key]: digits(e.target.value) })} />
             ))}
           </div>
           {ghn && (
@@ -152,13 +160,16 @@ function ShippingRequestForm({ order, state, modes, providers, busy, onRun, onEr
               <Input label={t('seller.orders.panel.ghnWardCode')} value={form.ghnToWardCode} maxLength={20} onChange={(e) => set({ ghnToWardCode: e.target.value.replace(/[^0-9A-Za-z]/g, '') })} />
             </div>
           )}
+          <ShippingFeeBreakdown order={order} feeMinor={quote?.feeMinor} />
+          {!quote && <p className="field__hint">{t('seller.orders.panel.quoteRequired')}</p>}
           {quote && (
             <p className="seller-note" role="status">
               <Icon name="truck" size={18} />
               <span>
-                {t('seller.orders.panel.quoteResult', { fee: formatPrice(quote.feeMinor, language) })}
-                {quote.estimatedDeliveryAt && ` · ${t('seller.orders.panel.quoteEta', { date: formatDateTime(quote.estimatedDeliveryAt, language) })}`}
-                {quote.sandbox && ` — ${t('seller.orders.panel.quoteSandbox')}`}
+                {[
+                  quote.estimatedDeliveryAt && t('seller.orders.panel.quoteEta', { date: formatDateTime(quote.estimatedDeliveryAt, language) }),
+                  quote.sandbox && t('seller.orders.panel.quoteSandbox'),
+                ].filter(Boolean).join(' · ')}
               </span>
             </p>
           )}
@@ -166,10 +177,10 @@ function ShippingRequestForm({ order, state, modes, providers, busy, onRun, onEr
       )}
       <div className="seller-form__actions">
         {cancelBtn}
-        <Button variant="outline" disabled={busy || quoting || !valid || manual} onClick={runQuote}>
+        <Button variant="outline" disabled={busy || quoting || !valid || manual || !selectedMode?.available} onClick={runQuote}>
           {t('seller.orders.panel.quote')}
         </Button>
-        <Button disabled={busy || !valid || !selectedMode?.available} onClick={() => onRun((shopId) => requestShipping(shopId, order.id, form), 'seller.orders.toast.requested')}>
+        <Button disabled={busy || quoting || !valid || !selectedMode?.available || (!manual && !quote)} onClick={() => onRun((shopId) => requestShipping(shopId, order.id, form), 'seller.orders.toast.requested')}>
           {state?.requestState === 'UNCERTAIN' ? t('seller.orders.panel.retry') : t('seller.orders.panel.request')}
         </Button>
       </div>
@@ -205,7 +216,9 @@ function ActionPanel({ order, state, modes, providers, busy, onRun, onError, onC
   const { t } = useLanguage();
   const [note, setNote] = useState('');
 
-  const canCancel = can('shop.orders.process') && CANCELLABLE.includes(order.status) && state?.requestState !== 'CONFIRMED';
+  // Cùng luật với backend: vận đơn đã được hãng xác nhận (và chưa bị hủy) thì không hủy đơn được nữa.
+  const activeShipment = state?.requestState === 'CONFIRMED' && state?.status !== 'CANCELLED';
+  const canCancel = can('shop.orders.process') && CANCELLABLE.includes(order.status) && !activeShipment;
   const cancelBtn = canCancel && (
     <Button variant="outline" className="btn--danger-outline" disabled={busy} onClick={onCancel}>
       {t('seller.orders.actions.cancel')}
@@ -250,14 +263,15 @@ function ActionPanel({ order, state, modes, providers, busy, onRun, onError, onC
     );
   }
 
-  if (order.status === 'READY_TO_SHIP' && state?.requestState === 'CONFIRMED') {
+  const legacyPending = state && ['PENDING', 'UNCERTAIN'].includes(state.requestState) && !SHIPPING_MODES.includes(state.providerMode);
+  if (order.status === 'READY_TO_SHIP' && (state?.requestState === 'CONFIRMED' || legacyPending)) {
     return (
       <section className="account-card action-panel">
         <h2 className="account-card__title">
           <Icon name="truck" size={18} />
           {t('seller.orders.panel.waitingTitle')}
         </h2>
-        <p className="account-muted">{t('seller.orders.panel.waitingText')}</p>
+        <p className="account-muted">{t(legacyPending ? 'seller.orders.panel.legacyPendingText' : 'seller.orders.panel.waitingText')}</p>
         {disputeForm}
       </section>
     );
@@ -504,12 +518,6 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
                         {shippingState.bookingAttempt > 1 && <span className="cell-sub">{t('seller.orders.panel.attempt')} {shippingState.bookingAttempt}</span>}
                       </dd>
                     </div>
-                    {shippingState.providerFeeMinor != null && (
-                      <div className="info-list__row">
-                        <dt>{t('seller.orders.panel.providerFee')}</dt>
-                        <dd>{formatPrice(shippingState.providerFeeMinor, language)}</dd>
-                      </div>
-                    )}
                     {shippingState.lastProviderStatus && (
                       <div className="info-list__row">
                         <dt>{t('seller.orders.panel.providerStatus')}</dt>
@@ -521,6 +529,7 @@ function OrderDetail({ shopId, shopOrderId, onNotify }) {
                   </>
                 )}
               </dl>
+              {shippingState?.providerFeeMinor != null && <ShippingFeeBreakdown order={order} feeMinor={shippingState.providerFeeMinor} />}
               {shippingState?.sandbox && (
                 <p className="seller-note" role="note">
                   <Icon name="info" size={18} />

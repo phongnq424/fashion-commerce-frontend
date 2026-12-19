@@ -141,7 +141,7 @@ export const rejectBankAccount = (account, note) =>
 // Dùng cho dashboard / tra cứu: tải lần lượt tới khi hết hoặc chạm maxPages.
 // ----- Vận chuyển (vận hành nền tảng) -----
 export const SHIPMENT_STATUSES = ['REQUESTED', 'CREATED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED', 'RETURNING', 'RETURNED', 'CANCELLED', 'EXCEPTION'];
-export const SHIPPING_MODES = ['MOCK', 'GHN_STAGING', 'MANUAL'];
+export const SHIPPING_MODES = ['MOCK'];
 // Sự kiện mô phỏng được (mã GHN gốc hoặc tên đã chuẩn hoá đều hợp lệ ở Backend)
 export const SIMULATABLE_EVENTS = ['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED', 'RETURNING', 'RETURNED', 'CANCELLED', 'EXCEPTION'];
 export const DISPUTE_STATUSES = ['OPEN', 'RESOLVED'];

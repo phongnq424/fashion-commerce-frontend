@@ -1,6 +1,8 @@
 // Người mua: địa chỉ, yêu thích, giỏ hàng, thanh toán, đơn hàng, đánh giá, trả hàng, voucher
+import { estimateShipping } from '../parcelPricing.js';
 import { requireUser } from '../guard.js';
-import { available, findVariant, isPublic, orderResponse, orderSummary, refreshVariant, releaseStock, returnable, syncOrderStatus } from '../logic.js';
+import { available, buyerCancellable, buyerReceiptState, findVariant, isPublic, orderResponse, orderSummary, refreshVariant, releaseStock, returnable, syncOrderStatus } from '../logic.js';
+import { completeDelivered } from '../shipping.js';
 import { userBankAccount } from './bank.js';
 import { reviewResponse } from './auth.js';
 import { bad, byNewest, clone, conflict, fail, notFound, now, pushNotification, slice, uuid } from '../util.js';
@@ -142,10 +144,18 @@ function buildPreview(db, me, body) {
       issues.push({ cartItemId: item.id, variantId: variant.id, code: 'PRICE_CHANGED', message: 'Price changed', expectedUnitPriceMinor: Number(expected), currentUnitPriceMinor: variant.priceMinor, requestedQuantity: item.quantity, availableQuantity: available(variant) });
     }
     const shop = db.shops.find((s) => s.id === product.shopId);
-    if (!shopMap.has(shop.id)) shopMap.set(shop.id, { shop, items: [] });
+    if (!shopMap.has(shop.id)) shopMap.set(shop.id, { shop, items: [], packages: [] });
+    shopMap.get(shop.id).packages.push({ quantity: item.quantity, weightGrams: variant.weightGrams, lengthMm: variant.lengthMm, widthMm: variant.widthMm, heightMm: variant.heightMm });
     const image = product.images.find((i) => i.variantId === variant.id) ?? product.images.find((i) => i.primary) ?? product.images[0];
     shopMap.get(shop.id).items.push({ cartItemId: item.id, variantId: variant.id, productId: product.id, productName: product.name, sellerSku: variant.sellerSku, options: { ...variant.selections }, imageKey: image?.storageKey ?? null, imageUrl: image?.url ?? null, unitPriceMinor: variant.priceMinor, quantity: item.quantity, lineSubtotalMinor: variant.priceMinor * item.quantity });
   });
+
+  for (const group of shopMap.values()) {
+    const configured = db.onboardings.find(row => row.shop?.shopId === group.shop.id)?.shippingProviders;
+    const carrier = configured ? configured.filter(p => p.enabled && p.available).sort((a, b) => a.code.localeCompare(b.code))[0]?.code : 'GHN';
+    if (!carrier || !group.shop.pickupAddress) fail(422, 'SHIPPING_PROVIDER_NOT_CONFIGURED', 'No enabled carrier');
+    group.shippingPlan = estimateShipping(carrier, group.packages);
+  }
 
   // Voucher: mỗi shop tối đa 1 mã ORDER + 1 mã SHIPPING
   const codes = [...new Set((body.voucherCodes ?? []).map((c) => String(c).toUpperCase()))];
@@ -161,18 +171,18 @@ function buildPreview(db, me, body) {
     const subtotal = group.items.reduce((s, i) => s + i.lineSubtotalMinor, 0);
     const error = checkVoucher(db, v, me.id, subtotal);
     if (error) fail(422, error, error);
-    const discount = voucherDiscount(v, subtotal, group.shop.settings.defaultShippingFeeMinor);
+    const discount = voucherDiscount(v, subtotal, group.shippingPlan.feeMinor);
     if (discount <= 0) fail(422, 'VOUCHER_NO_DISCOUNT', 'No discount');
     kinds.add(v.appliesTo);
     used.set(v.shopId, kinds);
     applied.push({ voucherId: v.id, shopId: v.shopId, code: v.code, name: v.name, appliesTo: v.appliesTo, discountMinor: discount });
   });
 
-  const shops = [...shopMap.values()].map(({ shop, items }) => {
+  const shops = [...shopMap.values()].map(({ shop, items, shippingPlan }) => {
     const itemsSubtotal = items.reduce((s, i) => s + i.lineSubtotalMinor, 0);
-    const shipping = shop.settings.defaultShippingFeeMinor;
+    const shipping = shippingPlan.feeMinor;
     const discount = applied.filter((a) => a.shopId === shop.id).reduce((s, a) => s + a.discountMinor, 0);
-    return { shopId: shop.id, shopName: shop.name, shopSlug: shop.slug, itemsSubtotalMinor: itemsSubtotal, shippingFeeMinor: shipping, discountMinor: discount, totalMinor: Math.max(0, itemsSubtotal + shipping - discount), items };
+    return { shopId: shop.id, shopName: shop.name, shopSlug: shop.slug, itemsSubtotalMinor: itemsSubtotal, shippingFeeMinor: shipping, discountMinor: discount, totalMinor: Math.max(0, itemsSubtotal + shipping - discount), items, shippingPlan };
   });
   const { id, defaultAddress, createdAt, updatedAt, ...recipient } = address;
   void id;
@@ -269,6 +279,7 @@ function placeOrder(db, me, body, idempotencyKey) {
       recipient: clone(snap.recipient),
       itemsSubtotalMinor: s.itemsSubtotalMinor,
       shippingFeeMinor: s.shippingFeeMinor,
+      shippingPlan: clone(s.shippingPlan),
       discountTotalMinor: s.discountMinor,
       totalMinor: s.totalMinor,
       buyerNote: body.buyerNote || null,
@@ -450,6 +461,20 @@ export const buyerRoutes = [
       .filter((v) => v.estimatedDiscountMinor > 0);
   }],
   ['POST', '/orders', (ctx) => placeOrder(ctx.db, requireUser(ctx), ctx.body, ctx.headers?.get?.('Idempotency-Key'))],
+  ['POST', '/orders/{orderId}/shop-orders/{shopOrderId}/confirm-received', (ctx) => {
+    const me = requireUser(ctx);
+    const so = ctx.db.shopOrders.find(row => row.id === ctx.params.shopOrderId
+      && row.orderId === ctx.params.orderId && row.buyerId === me.id);
+    if (!so) notFound('SHOP_ORDER_NOT_FOUND');
+    const order = ctx.db.orders.find(row => row.id === so.orderId);
+    if (so.status === 'COMPLETED' && so.buyerReceivedConfirmedAt) return orderResponse(ctx.db, order);
+    if (so.status !== 'DELIVERED') fail(409, 'SHOP_ORDER_NOT_DELIVERED', 'Only delivered orders can be confirmed');
+    if (!buyerReceiptState(ctx.db, so).receiptConfirmable) fail(409, 'RETURN_IN_PROGRESS', 'Resolve the open return or dispute first');
+    so.buyerReceivedConfirmedAt = now();
+    completeDelivered(ctx.db, so);
+    pushNotification(ctx.db, me.id, 'ORDER_COMPLETED', 'Đơn hàng đã hoàn tất', 'Cảm ơn bạn đã mua sắm.', { orderId: so.orderId, shopOrderId: so.id });
+    return orderResponse(ctx.db, order);
+  }],
   ['GET', '/orders', (ctx) => {
     const me = requireUser(ctx);
     return slice(ctx.db.orders.filter((o) => o.buyerId === me.id).sort(byNewest('placedAt')).map((o) => orderSummary(ctx.db, o)), ctx.query);
@@ -464,7 +489,8 @@ export const buyerRoutes = [
     const me = requireUser(ctx);
     const order = ctx.db.orders.find((o) => o.id === ctx.params.orderId && o.buyerId === me.id);
     if (!order) notFound('ORDER_NOT_FOUND');
-    if (!['PENDING_PAYMENT', 'CONFIRMED'].includes(order.status)) fail(409, 'ORDER_NOT_CANCELLABLE', 'Order cannot be cancelled');
+    if (order.status === 'CANCELLED') return orderResponse(ctx.db, order);
+    if (!buyerCancellable(ctx.db, order)) fail(409, 'ORDER_NOT_CANCELLABLE', 'Order cannot be cancelled');
     ctx.db.shopOrders.filter((so) => so.orderId === order.id && so.status !== 'CANCELLED').forEach((so) => {
       so.status = 'CANCELLED';
       so.cancelledAt = now();

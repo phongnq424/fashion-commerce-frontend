@@ -11,7 +11,7 @@ import './Dialog.css';
  * - size: 'sm' (420px) | 'md' (560px, mặc định) | 'lg' (720px)
  * Trên mobile, hộp thoại trượt lên từ đáy màn hình (bottom sheet).
  */
-function Dialog({ open, onClose, title, description, footer, size = 'md', children }) {
+function Dialog({ open, onClose, title, description, footer, size = 'md', className = '', icon, children }) {
   const { t } = useLanguage();
   const dialogRef = useRef(null);
   const titleId = useId();
@@ -27,7 +27,7 @@ function Dialog({ open, onClose, title, description, footer, size = 'md', childr
   return (
     <dialog
       ref={dialogRef}
-      className={`dialog dialog--${size}`}
+      className={`dialog dialog--${size} ${className}`.trim()}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onClose={onClose}
@@ -42,7 +42,8 @@ function Dialog({ open, onClose, title, description, footer, size = 'md', childr
       {open && (
         <div className="dialog__panel">
           <header className="dialog__head">
-            <div>
+            <div className="dialog__heading">
+              {icon && <div className="dialog__icon" aria-hidden="true">{icon}</div>}
               <h2 id={titleId} className="dialog__title">
                 {title}
               </h2>

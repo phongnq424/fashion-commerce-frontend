@@ -53,13 +53,27 @@ function CheckoutScreen({ onNotify }) {
 
   // Xem trước đơn. codes: mã giảm giá muốn áp dụng. Trả về preview hoặc ném lỗi.
   const runPreview = useCallback(
-    async (codes) => {
+    async (codes, targetAddressId = addressId) => {
       const cart = await selectOnly(buyingLines);
       const expectedUnitPrices = Object.fromEntries(buyingLines.map((line) => [line.variantId, line.unitPrice]));
-      return previewCheckout({ cartVersion: cart?.version, addressId, voucherCodes: codes, expectedUnitPrices });
+      return previewCheckout({ cartVersion: cart?.version, addressId: targetAddressId, voucherCodes: codes, expectedUnitPrices });
     },
     [selectOnly, buyingLines, addressId],
   );
+
+  const handleAddressSelect = async (id) => {
+    setAddressId(id);
+    setPreview(null);
+    setPreviewError(null);
+    setBusy(true);
+    try {
+      setPreview(await runPreview(voucherCodes, id));
+    } catch (error) {
+      setPreviewError(error?.code ?? 'UNKNOWN');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleAddressSubmit = async () => {
     setBusy(true);
@@ -172,6 +186,7 @@ function CheckoutScreen({ onNotify }) {
             voucherCodes={voucherCodes}
             onVoucherCodesChange={handleVoucherCodesChange}
             readOnly={Boolean(placedOrder)}
+            busy={busy}
           />
           {shownPreview?.issues?.length > 0 && (
             <ul className="checkout-alert">
@@ -194,10 +209,7 @@ function CheckoutScreen({ onNotify }) {
             {step === 'shipping' ? (
               <AddressStep
                 selectedId={addressId}
-                onSelect={(id) => {
-                  setAddressId(id);
-                  setPreview(null);
-                }}
+                onSelect={handleAddressSelect}
                 onSubmit={handleAddressSubmit}
                 busy={busy}
                 error={previewError}

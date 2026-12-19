@@ -7,7 +7,7 @@
 const buyerVi = {
   vietqr: {
     refunded: 'Đơn đã hủy — đã ghi nhận hoàn tiền', refundedText: 'Tài chính đã ghi nhận hoàn tiền cho các phần đơn bị hủy. Liên hệ hỗ trợ nếu bạn chưa nhận được tiền.',
-    sellerRefund: 'Đơn đã trả bằng VietQR: sau khi shop nhận hàng trả, bộ phận tài chính của sàn xử lý hoàn tiền. Shop không xác nhận hoàn COD cho đơn này.',
+    sellerRefund: 'Khách đã trả trước bằng VietQR nên tiền đang nằm ở sàn: bộ phận tài chính của sàn sẽ chuyển khoản hoàn cho khách. Shop không cần làm gì, sàn hoàn xong thì yêu cầu tự chuyển sang "Đã hoàn tiền".',
     title: 'Quét VietQR để thanh toán', paid: 'Đã thanh toán', expired: 'Đã kết thúc thời gian thanh toán',
     order: 'Đơn {order}', remaining: 'Thời gian còn lại', bank: 'Ngân hàng', account: 'Số tài khoản', holder: 'Chủ tài khoản', content: 'Nội dung chuyển khoản',
     imageAlt: 'Mã VietQR thanh toán đơn hàng', copy: 'Sao chép', copied: 'Đã sao chép', download: 'Mở ảnh QR để lưu',
@@ -219,7 +219,18 @@ const buyerVi = {
     cancelled: 'Đã hủy đơn hàng.',
     confirmReceived: 'Đã nhận được hàng',
     confirmReceivedHint: 'Xác nhận hàng đã đến tay bạn và đúng mô tả. Sau khi xác nhận, đơn hoàn tất và tiền được chuyển cho shop.',
+    confirmReceivedTitle: 'Bạn đã nhận được hàng?',
+    confirmReceivedIntro: 'Chỉ xác nhận sau khi bạn đã kiểm tra đầy đủ sản phẩm.',
+    confirmReceivedOrder: 'Đơn hàng',
+    confirmReceivedWarningTitle: 'Bạn sẽ không thể hủy hoặc trả hàng',
+    confirmReceivedWarning: 'Đơn hàng sẽ hoàn tất ngay sau khi xác nhận. Hãy chắc chắn bạn đã nhận đủ và hài lòng với sản phẩm.',
+    confirmReceivedBack: 'Kiểm tra lại',
+    confirmReceivedSubmit: 'Xác nhận nhận hàng',
     receivedConfirmed: 'Cảm ơn bạn đã xác nhận nhận hàng.',
+    returnInProgressTitle: 'Đang xử lý trả hàng',
+    receiptPausedForReturn: 'Tạm khóa xác nhận nhận hàng trong thời gian xử lý yêu cầu.',
+    viewReturnRequest: 'Xem yêu cầu trả hàng',
+    receiptCurrentlyUnavailable: 'Hiện chưa thể xác nhận nhận hàng cho đơn này. Vui lòng kiểm tra lại trạng thái đơn.',
     errors: {
       notCancellable: 'Đơn hàng đã được shop xử lý nên không thể hủy nữa.',
       notDelivered: 'Chỉ xác nhận được sau khi đơn vị vận chuyển báo đã giao.',

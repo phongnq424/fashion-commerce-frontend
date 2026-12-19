@@ -6,6 +6,7 @@ import EmptyState from '../../../components/common/EmptyState';
 import Icon from '../../../components/common/Icon';
 import Input from '../../../components/common/Input';
 import Textarea from '../../../components/common/Textarea';
+import ZoomableImage from '../../../components/common/ZoomableImage';
 import { useLanguage } from '../../../hooks/useLanguage';
 import { useSeller } from '../../../hooks/useSeller';
 import { deleteShop, getShop, updateShop, uploadShopImage } from '../../../services/seller/shopService';
@@ -148,9 +149,9 @@ function ProfileForm({ shopId, onNotify }) {
       <div className="seller-detail__main">
         {/* Xem trước đầu trang shop */}
         <section className="account-card seller-card shop-preview">
-          <div className="shop-preview__banner">{imageUrls.banner ? <img src={imageUrls.banner} alt="" /> : null}</div>
+          <div className="shop-preview__banner">{imageUrls.banner ? <ZoomableImage key={imageUrls.banner} src={imageUrls.banner} alt={t('seller.fields.cover')} /> : null}</div>
           <div className="shop-preview__info">
-            <span className="seller-avatar shop-preview__logo">{imageUrls.logo ? <img src={imageUrls.logo} alt="" /> : form.name.charAt(0).toUpperCase()}</span>
+            <span className="seller-avatar shop-preview__logo">{imageUrls.logo ? <ZoomableImage key={imageUrls.logo} src={imageUrls.logo} alt={t('seller.fields.avatar')} /> : form.name.charAt(0).toUpperCase()}</span>
             <div>
               <p className="shop-card__name">{form.name || '—'}</p>
               <p className="cell-sub">trendylab.vn/shop/{form.slug}</p>
